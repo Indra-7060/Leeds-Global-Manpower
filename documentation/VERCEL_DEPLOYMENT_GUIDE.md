@@ -40,3 +40,14 @@ Not strictly: with Production Branch = `main` and correctly scoped variables, a 
 
 ## Hosting the new API and websites (future, needs approval)
 The API (`server/`) holds Socket.IO connections and background reminders, so it needs a long-running Node host (e.g. a VPS, Render, Railway, Fly.io) — not Vercel Functions. The two Vite websites are static builds (`apps/crm/dist`, `apps/erp/dist`) and can be hosted on Vercel as **separate new projects** (root directory `apps/`, because both depend on the `@lgm/shared` workspace; build command `npm run build -w crm` or `-w erp`) with an `/api` rewrite to the API host. Required API variables: see `server/.env.example` (`COOKIE_SECURE=true`, exact `CORS_ORIGINS`, `TRUST_PROXY` behind a proxy). None of this has been set up.
+
+## Update — remediation round
+* `vercel.json` at the repository root now contains `{"git": {"deploymentEnabled": {"development": false}}}` (Option A). Pushing
+  `development` must therefore create **no** deployment in either project. Verify this in each project's Deployments tab after the push.
+* Next.js session cookies now carry a password version. After the next production deployment every user signs in once.
+* The Express API (`server/`) checks at start-up that it can read the data the Next.js app wrote. On its host set
+  `NODE_ENV=production`, `DATABASE_URL`, `JWT_ACCESS_SECRET`, `CORS_ORIGINS`, `COOKIE_SECURE=true`, and **the same**
+  `DATA_KEY` (or `SESSION_SECRET`) and `STORAGE_DRIVER` (`db` when the Next.js app runs on Vercel) as the Next.js project —
+  copy them, never generate new ones. With a mismatch the API refuses to start and names the problem (values are never printed).
+* Production database: back it up, review the pending additive migrations (`prisma/migrations`, from `d06a95a` onwards), then run
+  `npm run db:migrate` against it — only with the owner's explicit approval.

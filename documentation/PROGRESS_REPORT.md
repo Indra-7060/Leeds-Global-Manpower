@@ -1,6 +1,6 @@
 # Progress report – master execution (resume point)
 
-Branch `development` only. Nothing pushed, merged or deployed; production database untouched.
+Branch `development` only. Nothing merged or deployed; production database untouched. `development` is pushed to GitHub only after the remediation round below (never `main`).
 Update this file at every milestone so work can resume without repeating completed steps.
 
 ## Completed and committed
@@ -11,7 +11,8 @@ Update this file at every milestone so work can resume without repeating complet
 | `2c07413` | Finance Step 1 – read-only cancelled / ERP agency-linked / allocated entries in Next.js (A1/A2-independent) |
 | `d06a95a` | V4 modules foundation – additive migration `20261213000000_v4_modules_additive`, document owners, file access, permissions |
 | `0942cb4` | Eight V4 ERP modules, security-review fixes, atomic uploads, dashboard module tiles |
-| (next commit) | Service Fees finance-only notice; this report |
+| `482ac24` | Service Fees finance-only notice; this report |
+| (remediation commit) | Final audit (`FINAL_CLIENT_REQUIREMENTS_AUDIT.md`) and its remediation: H1–H3, M1–M10, Low items; `vercel.json` blocks `development` deployments; apps lint config |
 
 ## On hold (client decisions A1 / A2 – do not change until answered)
 - Cancelled entries in totals, dashboard balances, unallocated totals, reports and exports (Next.js).
@@ -45,7 +46,22 @@ nav sections 1 · Demand / 3 · Money / 4 · Processing / 5 · Domestic workers 
   (company visiting cards are shared between executives – agreed in Priority 2a; client question X1 below).
 - ERP dashboard "Modules" tiles from each module's `/summary` (money / contract tiles only with the permission).
 
-## Test results (last full run, `0942cb4`)
+## Remediation round (after the final audit)
+Status per defect: `FINAL_CLIENT_REQUIREMENTS_AUDIT.md` section **M**. In short: H1–H3 and M1–M10 fixed with regression tests;
+M11 documented (client decision P1); Low items fixed except attendance per-workspace (needs a migration), dashboard figures
+(A1 hold), lead person-met phone (P3), mailbox-sync access (P4), upload streaming (Ops-1) and passport masking (client).
+Note for deployment: every Next.js user signs in once after deploy (new session version); the API needs `NODE_ENV=production`,
+`DATA_KEY`/`SESSION_SECRET` and `STORAGE_DRIVER` identical to the Next.js app, or it refuses to start.
+
+## Test results (remediation round)
+| Suite | Result |
+|---|---|
+| Server (`cd server && npx vitest run`) | 20 files, 319/319 passed; `tsc --noEmit` clean |
+| Next.js unit (`npx vitest run`) | 8 files, 74/74; typecheck and eslint clean |
+| `test:db` / `test:v8` (fresh local test DB `lgm_nxcheck_test`, never the dev DB) | 101 PASS / 121 PASS, 0 FAIL |
+| Builds / lint | Next.js build, CRM and ERP Vite builds OK; `apps` ESLint 0 problems |
+
+## Test results (previous full run, `0942cb4`)
 | Suite | Result |
 |---|---|
 | Server (`cd server && npx vitest run`) | 18 files, 295/295 passed; `tsc --noEmit` clean |
@@ -83,6 +99,11 @@ nav sections 1 · Demand / 3 · Money / 4 · Processing / 5 · Domestic workers 
 | S1–S3 | Service fees | Which "service fee" (V4 per-candidate vs V8 client charge); trigger mapping / once per order (V8-Q4/Q5); worker lines, tax, FX | V8 client service charge as Next.js | V4 fee payer column (schema), worker lines |
 | X1 | CRM | Should executives see each other's company visiting cards (current agreed rule) | Shared, as agreed in Priority 2a | – |
 | X2 | CRM | "Not available" follow-up = retry in 3 days (existing rule) – confirm | Implemented as before | – |
+| P1 | Recruitment | Which candidate stage workflow is authoritative (Next.js lifecycle vs ERP forward-only machine)? | ERP machine stays restricted | Unifying the two |
+| P2 | CRM | May a visit report change company details of another executive's company? | Fills empty fields only, audited | Overwrite rights |
+| P3 | ERP | May the recruitment team see the person-met phone on a lead? | Shown as today | Hiding it |
+| P4 | ERP | Who may run the CV mailbox sync? | All ERP users (as today), generic error | Restriction |
+| Ops-1 / Ops-2 | Hosting | Host for the Express API + Vite sites; IMAP mailbox | – | Deployment of API/CRM/ERP; mailbox sync |
 | X3 | CRM | Real names / contacts of executives 1–5 | 5 active slots + 5 inactive placeholders | Admin enters them in Team |
 
 ## Resume instructions
