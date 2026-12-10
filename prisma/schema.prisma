@@ -1336,3 +1336,21 @@ model AgencyOrder {
   @@unique([workspace, code])
   @@map("agency_orders")
 }
+
+/// One row per record copied from the old browser apps (Marketing CRM V2 / Recruitment ERP V4 localStorage backups).
+/// Makes the importer safe to run again (nothing is duplicated) and keeps a trace from every new row to its legacy id.
+model LegacyImport {
+  id           Int      @id @default(autoincrement())
+  workspace    String   @db.VarChar(10)
+  source       String   @db.VarChar(10)
+  kind         String   @db.VarChar(30)
+  legacyId     String   @db.VarChar(80)
+  entity       String   @db.VarChar(30)
+  entityId     Int
+  importedById Int?
+  importedAt   DateTime @default(now())
+
+  @@unique([workspace, source, kind, legacyId])
+  @@index([entity, entityId])
+  @@map("legacy_imports")
+}
