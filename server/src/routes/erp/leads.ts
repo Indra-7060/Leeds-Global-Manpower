@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db';
-import { requirePerm } from '../../lib/auth';
+import { requirePerm, hasFinance } from '../../lib/auth';
 import { parse, optStr, reqStr, optNum, optDate, optId } from '../../lib/validate';
 import { intId, paging, paged } from '../../lib/http';
 import { dateOnly } from '../../lib/dates';
 import { notFound } from '../../lib/errors';
 import { leadInclude, convertLead, returnLead } from '../../services/leads';
+import { hideMoney, stripMoney } from './orders';
 
 const r = Router();
 /** Step 1 — client visits & manpower requirements raised by marketing (read-only view for recruitment). */
@@ -16,7 +17,11 @@ r.get('/client-visits', async (req, res) => {
   const where: any = { workspace: req.ws, userId: { not: null }, status: 'COMPLETED', date: { gte: q.from ? dateOnly(q.from) : undefined, lte: q.to ? dateOnly(q.to) : undefined }, clientId: q.clientId ?? undefined };
   if (q.q) where.OR = [{ client: { name: { contains: q.q } } }, { requirements: { some: { trade: { contains: q.q } } } }];
   const [items, total] = await Promise.all([
-    prisma.visit.findMany({ where, orderBy: { date: 'desc' }, skip: p.skip, take: p.take, include: { client: { select: { id: true, name: true, city: true } }, user: { select: { name: true } }, requirements: true, leads: { select: { id: true, code: true, transferStatus: true } } } }),
+    // Read-only summary for recruitment: no GPS coordinates and no person-met phone / e-mail.
+    prisma.visit.findMany({ where, orderBy: { date: 'desc' }, skip: p.skip, take: p.take, select: {
+      id: true, clientId: true, date: true, status: true, outcome: true, purpose: true, personMet: true, personMetDesignation: true, contact: true, discussion: true, followUpRemarks: true, notes: true, checkInAt: true, checkOutAt: true,
+      client: { select: { id: true, name: true, city: true } }, user: { select: { name: true } }, requirements: true, leads: { select: { id: true, code: true, transferStatus: true } },
+    } }),
     prisma.visit.count({ where }),
   ]);
   res.json(paged(items, total, p));
@@ -48,8 +53,17 @@ const convertBody = z.object({
     ratePerHead: optNum(0), orderDate: optDate(), notes: optStr(5000),
   })).min(1, 'Select at least one requirement').max(50),
 });
-r.post('/:id/convert', requirePerm('lead.convert'), async (req, res) => res.status(201).json(await convertLead(req, intId(req.params.id), parse(convertBody, req.body) as any)));
-r.post('/:id/retry', requirePerm('lead.convert'), async (req, res) => res.status(201).json(await convertLead(req, intId(req.params.id), parse(convertBody, req.body) as any, true)));
+/** Converting is open to the recruitment team, but the commercial terms of the new orders (rate per head …) are finance-only, as on the order screens. */
+async function convert(req: any, res: any, retry: boolean) {
+  const fin = hasFinance(req.user);
+  const x = parse(convertBody, req.body);
+  x.orders.forEach((o) => stripMoney(o, fin));
+  const out = await convertLead(req, intId(req.params.id), x as any, retry);
+  const c = out.client;
+  res.status(201).json({ ...out, client: { id: c.id, name: c.name, stage: c.stage, isRecruitmentClient: c.isRecruitmentClient }, orders: out.orders.map((o: any) => hideMoney(o, fin)) });
+}
+r.post('/:id/convert', requirePerm('lead.convert'), (req, res) => convert(req, res, false));
+r.post('/:id/retry', requirePerm('lead.convert'), (req, res) => convert(req, res, true));
 r.post('/:id/return', requirePerm('lead.convert'), async (req, res) => {
   const x = parse(z.object({ reason: reqStr(2000) }), req.body);
   await returnLead(req, intId(req.params.id), x.reason);

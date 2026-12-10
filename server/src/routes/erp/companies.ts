@@ -5,7 +5,7 @@ import { isErpAdmin } from '../../lib/auth';
 import { parse, reqStr, optStr, optEmail, optDate, reqInt, optId, defined } from '../../lib/validate';
 import { intId, paging, paged, sendCsv, norm } from '../../lib/http';
 import { dateOnly, localDate, iso } from '../../lib/dates';
-import { conflict, notFound, forbidden } from '../../lib/errors';
+import { conflict, notFound, forbidden, badRequest } from '../../lib/errors';
 import { audit } from '../../services/audit';
 import { emitApp } from '../../services/sockets';
 import { archiveFilter, archivedByName, companyBlockers } from '../../services/archive';
@@ -139,10 +139,19 @@ r.delete('/:id/contacts/:contactId', async (req, res) => {
 
 // Visa quotas (block visas) of a company
 const quota = z.object({ orderId: optId(), visaNo: optStr(60), nationality: optStr(80), trade: optStr(190), gender: optStr(10), quantity: reqInt(1), used: z.coerce.number().int().min(0).optional(), issueDate: optDate(), expiryDate: optDate(), notes: optStr(1000) });
+/** A quota's order must be an order of this workspace for the quota's company. */
+async function assertQuotaOrder(req: any, orderId: number | null | undefined, clientId: number) {
+  if (!orderId) return;
+  const o = await prisma.order.findFirst({ where: { id: orderId, workspace: req.ws, clientId }, select: { id: true } });
+  if (!o) throw badRequest('Choose an order of this company', { orderId: 'Not an order of this company' });
+}
+const assertUsed = (used: number, quantity: number) => { if (used > quantity) throw badRequest('Used visas cannot be more than the quota quantity', { used: `At most ${quantity}` }); };
 r.post('/:id/visa-quotas', async (req, res) => {
   const c = await prisma.client.findFirst({ where: { id: intId(req.params.id), workspace: req.ws } });
   if (!c) throw notFound('Company not found');
   const x = parse(quota, req.body);
+  await assertQuotaOrder(req, x.orderId, c.id);
+  assertUsed(x.used ?? 0, x.quantity);
   const v = await prisma.visaQuota.create({ data: { workspace: req.ws, clientId: c.id, orderId: x.orderId ?? null, visaNo: x.visaNo ?? '', nationality: x.nationality ?? '', trade: x.trade ?? '', gender: x.gender ?? '', quantity: x.quantity, used: x.used ?? 0, issueDate: dateOnly(x.issueDate), expiryDate: dateOnly(x.expiryDate), notes: x.notes ?? '' } });
   await audit(req, 'VISA_QUOTA_ADDED', 'clients', c.id, `Visa quota ${v.visaNo || v.id} (${v.quantity}) added for ${c.name}`, { client: c.name });
   res.status(201).json(v);
@@ -151,6 +160,8 @@ r.put('/visa-quotas/:qid', async (req, res) => {
   const v = await prisma.visaQuota.findFirst({ where: { id: intId(req.params.qid), workspace: req.ws } });
   if (!v) throw notFound('Visa quota not found');
   const x = parse(quota.partial(), req.body);
+  await assertQuotaOrder(req, x.orderId, v.clientId);
+  assertUsed(x.used ?? v.used, x.quantity ?? v.quantity);
   res.json(await prisma.visaQuota.update({ where: { id: v.id }, data: defined({ orderId: x.orderId, visaNo: x.visaNo, nationality: x.nationality, trade: x.trade, gender: x.gender, quantity: x.quantity, used: x.used, issueDate: x.issueDate === undefined ? undefined : dateOnly(x.issueDate), expiryDate: x.expiryDate === undefined ? undefined : dateOnly(x.expiryDate), notes: x.notes }) as any }));
 });
 r.delete('/visa-quotas/:qid', async (req, res) => {

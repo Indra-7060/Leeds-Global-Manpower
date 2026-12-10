@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma, type Tx } from '../../db';
-import { isCrmAdmin } from '../../lib/auth';
+import { isCrmAdmin, assertAppUser } from '../../lib/auth';
 import { parse, reqStr, optStr, optEmail, optId, defined } from '../../lib/validate';
 import { intId, paging, paged, sendCsv, norm } from '../../lib/http';
 import { conflict, notFound, forbidden } from '../../lib/errors';
@@ -58,6 +58,7 @@ r.post('/', async (req, res) => {
   const dup = await prisma.client.findUnique({ where: { workspace_nameKey: { workspace: req.ws, nameKey: norm(x.name) } } });
   if (dup) throw conflict(`A company named “${dup.name}” already exists${dup.archivedAt ? ' (archived – an administrator can restore it)' : ''}`, { id: dup.id });
   if (!isCrmAdmin(req.user)) x.assignedToId = req.user.id;
+  else if (x.assignedToId) await assertAppUser(x.assignedToId, 'CRM');
   const c = await prisma.$transaction((tx) => findOrCreateCompany(tx, req.ws, x, req.user.id));
   await audit(req, 'COMPANY_CREATED', 'clients', c.id, `Company ${c.name} added from Marketing CRM`, { client: c.name });
   emitApp('CRM', 'company:changed', { id: c.id });
@@ -74,11 +75,38 @@ async function load(req: any, id: number) {
   if (!c) throw notFound('Company not found');
   return c;
 }
-r.get('/:id', async (req, res) => { const c = await load(req, intId(req.params.id)); res.json({ ...c, archivedBy: await archivedByName(c) }); });
+type Loaded = Awaited<ReturnType<typeof load>>;
+/**
+ * Executives share the company record, but another executive's visit report (discussion, person-met phone / e-mail, GPS,
+ * notes) and the notes / outcomes of follow-ups assigned to someone else are private: only a summary row is shown.
+ * Administrators and the executive's own rows are unchanged.
+ */
+function forViewer(c: Loaded, user: { id: number; role: string }) {
+  if (isCrmAdmin(user)) return c;
+  return {
+    ...c,
+    visits: c.visits.map((v) => (v.userId === user.id ? v : {
+      id: v.id, date: v.date, status: v.status, outcome: v.outcome, purpose: v.purpose, personMet: v.personMet, salesperson: v.salesperson,
+      user: v.user ? { id: v.user.id, name: v.user.name } : null,
+    })),
+    followUps: c.followUps.map((f) => (f.assignedToId === user.id ? f : {
+      id: f.id, dueAt: f.dueAt, status: f.status, scheduleType: f.scheduleType, assignedTo: f.assignedTo ? { name: f.assignedTo.name } : null,
+    })),
+  };
+}
+/** Same rule as editing the company: the assigned executive, the creator, or a CRM administrator. */
+function assertCanEdit(req: any, c: { assignedToId: number | null; createdById: number | null }, what = 'edit this company') {
+  if (!isCrmAdmin(req.user) && c.assignedToId !== req.user.id && c.createdById !== req.user.id) throw forbidden(`Only the assigned executive or an admin can ${what}`);
+}
+const contactText = (k: { name: string; designation?: string; phone?: string; email?: string; isPrimary?: boolean }) =>
+  [k.name, k.designation, k.phone, k.email].filter(Boolean).join(' · ') + (k.isPrimary ? ' (primary)' : '');
+const CONTACT_FIELDS = ['name', 'designation', 'phone', 'email', 'notes', 'isPrimary'] as const;
+const contactDiff = (a: any, b: any) => CONTACT_FIELDS.filter((k) => String(a[k] ?? '') !== String(b[k] ?? '')).map((k) => `${k}: ${a[k] === '' || a[k] == null ? '—' : a[k]} → ${b[k] === '' || b[k] == null ? '—' : b[k]}`).join('; ');
+r.get('/:id', async (req, res) => { const c = await load(req, intId(req.params.id)); res.json({ ...forViewer(c, req.user), archivedBy: await archivedByName(c) }); });
 r.put('/:id', async (req, res) => {
   const c = await load(req, intId(req.params.id));
   const x = parse(companyBody.partial(), req.body);
-  if (!isCrmAdmin(req.user) && c.assignedToId !== req.user.id && c.createdById !== req.user.id) throw forbidden('Only the assigned executive or an admin can edit this company');
+  assertCanEdit(req, c);
   const data: any = defined({ industry: x.industry, address: x.address, city: x.city, country: x.country, phone: x.phone, email: x.email, website: x.website, crNo: x.crNo, notes: x.notes });
   if (x.industry !== undefined && !c.sector) data.sector = x.industry;
   if (x.name && x.name !== c.name) {
@@ -87,7 +115,10 @@ r.put('/:id', async (req, res) => {
     if (dup && dup.id !== c.id) throw conflict(`A company named “${dup.name}” already exists`, { id: dup.id });
     Object.assign(data, { name: x.name, nameKey });
   }
-  if (isCrmAdmin(req.user) && x.assignedToId !== undefined) data.assignedToId = x.assignedToId;
+  if (isCrmAdmin(req.user) && x.assignedToId !== undefined) {
+    if (x.assignedToId) await assertAppUser(x.assignedToId, 'CRM');
+    data.assignedToId = x.assignedToId;
+  }
   const u = await prisma.client.update({ where: { id: c.id }, data });
   await audit(req, 'COMPANY_UPDATED', 'clients', c.id, `Company ${u.name} updated`, { client: u.name });
   emitApp('CRM', 'company:changed', { id: c.id }); emitApp('ERP', 'company:changed', { id: c.id });
@@ -124,11 +155,14 @@ r.post('/:id/restore', async (req, res) => {
 const contactBody = z.object({ name: reqStr(120), designation: optStr(120), phone: optStr(40), email: optEmail(), isPrimary: z.boolean().optional(), notes: optStr(1000) });
 r.post('/:id/contacts', async (req, res) => {
   const c = await load(req, intId(req.params.id));
+  assertCanEdit(req, c, 'change the contacts of this company');
   const x = parse(contactBody, req.body);
   const ct = await prisma.$transaction(async (tx) => {
     const primary = x.isPrimary ?? !c.contacts.some((k) => k.isPrimary);
     if (primary) await tx.clientContact.updateMany({ where: { clientId: c.id }, data: { isPrimary: false } });
-    return tx.clientContact.create({ data: { workspace: req.ws, clientId: c.id, name: x.name, designation: x.designation ?? '', phone: x.phone ?? '', email: x.email ?? '', notes: x.notes ?? '', isPrimary: primary } });
+    const ct = await tx.clientContact.create({ data: { workspace: req.ws, clientId: c.id, name: x.name, designation: x.designation ?? '', phone: x.phone ?? '', email: x.email ?? '', notes: x.notes ?? '', isPrimary: primary } });
+    await audit(req, 'CONTACT_ADDED', 'clients', c.id, `Contact ${contactText(ct)} added to ${c.name}`, { client: c.name, tx });
+    return ct;
   });
   emitApp('CRM', 'company:changed', { id: c.id });
   res.status(201).json(ct);
@@ -137,10 +171,14 @@ r.put('/:id/contacts/:contactId', async (req, res) => {
   const c = await load(req, intId(req.params.id));
   const ct = c.contacts.find((k) => k.id === intId(req.params.contactId));
   if (!ct) throw notFound('Contact not found');
+  assertCanEdit(req, c, 'change the contacts of this company');
   const x = parse(contactBody.partial(), req.body);
   const u = await prisma.$transaction(async (tx) => {
     if (x.isPrimary) await tx.clientContact.updateMany({ where: { clientId: c.id }, data: { isPrimary: false } });
-    return tx.clientContact.update({ where: { id: ct.id }, data: defined({ name: x.name, designation: x.designation, phone: x.phone, email: x.email, notes: x.notes, isPrimary: x.isPrimary }) as any });
+    const u = await tx.clientContact.update({ where: { id: ct.id }, data: defined({ name: x.name, designation: x.designation, phone: x.phone, email: x.email, notes: x.notes, isPrimary: x.isPrimary }) as any });
+    const changes = contactDiff(ct, u);
+    await audit(req, 'CONTACT_UPDATED', 'clients', c.id, `Contact ${u.name} of ${c.name} updated${changes ? ` – ${changes}` : ' (no changes)'}`, { client: c.name, tx });
+    return u;
   });
   emitApp('CRM', 'company:changed', { id: c.id });
   res.json(u);

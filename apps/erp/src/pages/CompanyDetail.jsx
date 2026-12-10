@@ -4,6 +4,7 @@ import { ArchiveDialog, ArchivedBanner, Badge, Button, Checkbox, DL, DataTable, 
 import { api } from '../api';
 import { Section, TransferBadge, clean } from '../components/common';
 import { CompanyForm } from './Companies';
+import { DemandLetterSection } from '../components/DemandLetterSection';
 import { OrderForm } from './Orders';
 
 export default function CompanyDetail() {
@@ -34,6 +35,7 @@ export default function CompanyDetail() {
           { key: 'country', label: 'Source' }, { key: 'status', label: 'Status' }, { key: 'c', label: 'Candidates', align: 'right', render: (o) => o._count.candidates }, { key: 'createdAt', label: 'Created', hideMobile: true, render: (o) => fmtDate(o.createdAt) },
         ]} />
       </Section>
+      <DemandLetterSection company={{ id: x.id, label: x.name }} canAdd={!x.archivedAt} />
       <Section title="Visa quotas (block visas)" className="mt-4" actions={<><Button size="sm" onClick={() => setQuota({})}>+ Add quota</Button><Button size="sm" variant="secondary" onClick={() => api.download('/companies/visa-quotas/export').catch(toast.error)}>Export all CSV</Button></>}>
         <DataTable rows={x.visaQuotas} onRowClick={setQuota} empty="No visa quotas recorded" columns={[
           { key: 'visaNo', label: 'Visa no.', render: (v) => v.visaNo || '—' }, { key: 'nationality', label: 'Nationality' }, { key: 'trade', label: 'Trade' },

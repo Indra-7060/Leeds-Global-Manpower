@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '../../db';
+import { prisma, type Tx } from '../../db';
 import { requirePerm, isErpAdmin } from '../../lib/auth';
 import { parse, reqStr, optStr, optNum, optDate, reqDate, optId, reqInt, defined } from '../../lib/validate';
 import { intId, sendCsv } from '../../lib/http';
@@ -54,12 +54,32 @@ async function loadAO(req: any, id: number) {
   return { ...a, total, paid, balance: Math.round((total - paid) * 100) / 100 };
 }
 r.get('/agency-orders/:id', async (req, res) => res.json(await loadAO(req, intId(req.params.id))));
+/** Locks one agency order row for the rest of the transaction and returns it with the amount paid by its non-cancelled payments. */
+async function lockAO(tx: Tx, id: number) {
+  await tx.$queryRaw`SELECT id FROM agency_orders WHERE id = ${id} FOR UPDATE`;
+  const cur = await tx.agencyOrder.findUniqueOrThrow({ where: { id }, include: { payments: { select: { amount: true, status: true } } } });
+  return { cur, total: agencyTotal(cur), paid: paidOf(cur.payments) };
+}
+const AO_FIELDS: [string, string, 'n' | 'd' | 's'][] = [['quantity', 'quantity', 's'], ['feePerHead', 'fee per head', 'n'], ['otherCharges', 'other charges', 'n'], ['status', 'status', 's'], ['orderDate', 'order date', 'd'], ['notes', 'notes', 's']];
+const aoShow = (t: 'n' | 'd' | 's', v: any) => (v == null || v === '' ? '—' : t === 'd' ? iso(v) : t === 'n' ? n(v).toFixed(2) : String(v));
+const aoDiff = (before: any, after: any) => AO_FIELDS.filter(([k, , t]) => aoShow(t, before[k]) !== aoShow(t, after[k])).map(([k, l, t]) => `${l}: ${aoShow(t, before[k])} → ${aoShow(t, after[k])}`).join('; ');
 r.put('/agency-orders/:id', async (req, res) => {
   const a = await loadAO(req, intId(req.params.id));
   const x = parse(aoBody.partial(), req.body);
   if (x.agencyId && x.agencyId !== a.agencyId) throw conflict('The agency of an agency order cannot be changed');
-  const u = await prisma.agencyOrder.update({ where: { id: a.id }, data: defined({ quantity: x.quantity, feePerHead: x.feePerHead, otherCharges: x.otherCharges, status: x.status, notes: x.notes, orderDate: x.orderDate === undefined ? undefined : dateOnly(x.orderDate) }) as any });
-  await audit(req, 'AGENCY_ORDER_UPDATED', 'finance', a.id, `Agency order ${a.code} updated`, { code: a.code });
+  const { before, u } = await prisma.$transaction(async (tx) => {
+    const { cur, paid } = await lockAO(tx, a.id); // payments cannot be added or cancelled meanwhile
+    if (x.quantity !== undefined || x.feePerHead !== undefined || x.otherCharges !== undefined) {
+      const total = agencyTotal({ quantity: x.quantity ?? cur.quantity, feePerHead: x.feePerHead ?? cur.feePerHead, otherCharges: x.otherCharges === undefined ? cur.otherCharges : x.otherCharges });
+      if (total + 0.005 < paid) throw badRequest(`The new total (${total.toFixed(2)}) is less than the amount already paid (${paid.toFixed(2)})`, { quantity: 'Total below amount paid', feePerHead: 'Total below amount paid' });
+    }
+    if (x.status === 'CANCELLED' && cur.status !== 'CANCELLED' && cur.payments.some((p) => p.status !== 'CANCELLED'))
+      throw conflict('This agency order has payments – cancel those payments before cancelling the agency order', { status: 'Has payments' });
+    const u = await tx.agencyOrder.update({ where: { id: a.id }, data: defined({ quantity: x.quantity, feePerHead: x.feePerHead, otherCharges: x.otherCharges, status: x.status, notes: x.notes, orderDate: x.orderDate === undefined ? undefined : dateOnly(x.orderDate) }) as any });
+    return { before: cur, u };
+  });
+  const changes = aoDiff(before, u);
+  await audit(req, 'AGENCY_ORDER_UPDATED', 'finance', a.id, `Agency order ${a.code} updated${changes ? ` – ${changes}` : ' (no changes)'}`, { code: a.code });
   emitApp('ERP', 'finance:changed', {});
   res.json(u);
 });
@@ -69,12 +89,16 @@ r.post('/agency-orders/:id/payments', async (req, res) => {
   const a = await loadAO(req, intId(req.params.id));
   if (a.status === 'CANCELLED') throw conflict('This agency order is cancelled');
   const x = parse(payBody, req.body);
-  if (x.amount > a.balance + 0.005) throw badRequest(`Payment is more than the balance (${a.balance.toFixed(2)})`, { amount: 'More than balance' });
   const out = await prisma.$transaction(async (tx) => {
+    // Balance and status are decided on the locked row with the payments as they are now (two payments at once cannot overpay).
+    const { cur, total, paid: paidBefore } = await lockAO(tx, a.id);
+    if (cur.status === 'CANCELLED') throw conflict('This agency order is cancelled');
+    const balance = Math.round((total - paidBefore) * 100) / 100;
+    if (x.amount > balance + 0.005) throw badRequest(`Payment is more than the balance (${balance.toFixed(2)})`, { amount: 'More than balance' });
     const p = await tx.financeEntry.create({ data: { workspace: req.ws, date: dateOnly(x.date)!, division: 'labour', direction: 'Outgoing', account: x.account, party: a.agency.name, client: a.order?.client.name ?? '', country: a.agency.country, orderRef: a.order?.code ?? a.code,
       category: x.category ?? 'Agency payment', amount: x.amount, ref: x.ref ?? '', note: x.note ?? `Agency order ${a.code}`, agencyOrderId: a.id, orderId: a.orderId, method: x.method ?? '', status: 'COMPLETED', createdById: req.user.id } });
-    const paid = a.paid + x.amount;
-    await tx.agencyOrder.update({ where: { id: a.id }, data: { status: paid + 0.005 >= a.total ? 'PAID' : 'PARTLY_PAID' } });
+    const paid = paidBefore + x.amount;
+    await tx.agencyOrder.update({ where: { id: a.id }, data: { status: paid + 0.005 >= total ? 'PAID' : 'PARTLY_PAID' } });
     return p;
   });
   await audit(req, 'AGENCY_PAYMENT', 'finance', out.id, `Payment ${x.amount.toFixed(2)} to ${a.agency.name} for ${a.code}`, { code: a.code });
@@ -88,9 +112,14 @@ r.post('/payments/:pid/cancel', async (req, res) => {
   if (!p) throw notFound('Payment not found');
   if (p.status === 'CANCELLED') throw conflict('Already cancelled');
   const reason = parse(z.object({ reason: reqStr(150) }), req.body).reason;
-  await prisma.financeEntry.update({ where: { id: p.id }, data: { status: 'CANCELLED', note: `${p.note} [CANCELLED: ${reason}]`.slice(0, 190), cancelledAt: new Date(), cancelledById: req.user.id, cancelReason: reason } });
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM agency_orders WHERE id = ${p.agencyOrderId!} FOR UPDATE`;
+    const done = await tx.financeEntry.updateMany({ where: { id: p.id, status: { not: 'CANCELLED' } }, data: { status: 'CANCELLED', note: `${p.note} [CANCELLED: ${reason}]`.slice(0, 190), cancelledAt: new Date(), cancelledById: req.user.id, cancelReason: reason } });
+    if (!done.count) throw conflict('Already cancelled');
+    const { total, paid } = await lockAO(tx, p.agencyOrderId!);
+    await tx.agencyOrder.update({ where: { id: p.agencyOrderId! }, data: { status: paid <= 0 ? 'OPEN' : paid + 0.005 >= total ? 'PAID' : 'PARTLY_PAID' } });
+  });
   const a = await loadAO(req, p.agencyOrderId!);
-  await prisma.agencyOrder.update({ where: { id: a.id }, data: { status: a.paid <= 0 ? 'OPEN' : a.paid + 0.005 >= a.total ? 'PAID' : 'PARTLY_PAID' } });
   await audit(req, 'AGENCY_PAYMENT_CANCELLED', 'finance', p.id, `Payment ${n(p.amount).toFixed(2)} cancelled: ${reason}`);
   emitApp('ERP', 'finance:changed', {});
   res.json(await loadAO(req, a.id));

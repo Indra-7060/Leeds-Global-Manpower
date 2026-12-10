@@ -62,6 +62,10 @@ export async function convertLead(req: Request, leadId: number, x: { orders: Con
   if (retry) await prisma.leadTransferEvent.create({ data: { leadId: lead.id, userId: req.user.id, action: 'RETRY', status: 'OK', message: 'Retry requested' } });
   try {
     const result = await prisma.$transaction(async (tx) => {
+      // Claim the lead first (row lock until commit): a second conversion running at the same moment – also a second
+      // retry after a failed attempt, which updates the existing conversion row – waits here and then finds nothing to claim.
+      const claimed = await tx.lead.updateMany({ where: { id: lead.id, workspace: req.ws, transferStatus: { in: retry ? ['FAILED'] : ['PENDING', 'FAILED'] } }, data: { transferStatus: 'TRANSFERRED', transferredAt: new Date(), lastError: null } });
+      if (!claimed.count) throw conflict('This lead has already been converted');
       const client = await tx.client.update({ where: { id: lead.clientId }, data: { isRecruitmentClient: true, stage: 'Active' } });
       const orders: any[] = [];
       for (const o of x.orders) {

@@ -29,3 +29,24 @@ export async function saveUpload(file: { buffer: Buffer; originalname: string },
   const originalName = path.basename(file.originalname).replace(/[^\w.\- ()]/g, '_').slice(0, 180) || `file.${ext}`;
   return tx.fileObject.create({ data: { workspace: ws, storageKey, originalName, mime, size: file.buffer.length, sha256, uploadedById: userId } });
 }
+
+/**
+ * Stores an upload and creates the records that reference it in ONE transaction. If the records cannot be written,
+ * the transaction rolls back and the stored bytes are removed again, so no unreferenced file is left behind.
+ */
+export async function storeWithRecords<T>(
+  upload: { buffer: Buffer; originalname: string }, ws: string, userId: number | null, kinds: string[],
+  records: (tx: Tx, file: Awaited<ReturnType<typeof saveUpload>>) => Promise<T>,
+): Promise<T> {
+  let key: string | undefined;
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const file = await saveUpload(upload, ws, userId, kinds, tx);
+      key = file.storageKey;
+      return records(tx, file);
+    }, { timeout: 30000 });
+  } catch (e) {
+    if (key) await storage.remove(key);
+    throw e;
+  }
+}

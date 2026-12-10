@@ -105,8 +105,20 @@ r.delete('/:id', async (req, res) => {
   if (!isErpAdmin(req.user)) throw forbidden('Only an administrator can delete candidates');
   const c = await load(req, intId(req.params.id));
   if (['Arrived', 'Joined', 'Warranty'].includes(c.status)) throw conflict('A deployed candidate cannot be deleted');
-  await prisma.candidate.delete({ where: { id: c.id } }); // history, process, documents rows cascade; stored files are kept
-  await audit(req, 'CANDIDATE_DELETED', 'candidates', c.id, `Candidate ${c.code} ${c.name} deleted`, { code: c.code });
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM candidates WHERE id = ${c.id} FOR UPDATE`;
+    // Records that would be lost (cascade) or silently unlinked (set null) by a hard delete must be handled first.
+    const n = await tx.candidate.findUnique({ where: { id: c.id }, select: { travel: { select: { id: true } }, _count: { select: {
+      documents: true, allocationsV8: true, warranties: true, submissionItems: true, interviewEntries: true } } } });
+    const linked = [
+      n?._count.documents && `${n._count.documents} document version(s)`, n?._count.allocationsV8 && `${n._count.allocationsV8} finance allocation(s)`,
+      n?._count.warranties && `${n._count.warranties} warranty case(s)`, n?._count.submissionItems && `${n._count.submissionItems} CV submission(s)`,
+      n?._count.interviewEntries && `${n._count.interviewEntries} interview entr(y/ies)`, n?.travel && 'a travel record',
+    ].filter(Boolean);
+    if (linked.length) throw conflict(`Candidate ${c.code} cannot be deleted while it has ${linked.join(', ')}. Remove or move those first.`);
+    await tx.candidate.delete({ where: { id: c.id } }); // stage history and process rows cascade
+    await audit(req, 'CANDIDATE_DELETED', 'candidates', c.id, `Candidate ${c.code} ${c.name} deleted (stage ${c.status}, order ${c.orderId ?? '—'})`, { code: c.code, tx });
+  });
   emitApp('ERP', 'candidate:changed', { id: c.id });
   res.json({ ok: true });
 });

@@ -13,6 +13,7 @@ import { audit } from '../../services/audit';
 import { emitApp } from '../../services/sockets';
 import { earned } from '../../services/process';
 import { agencyBlockers, archiveFilter, archivedByName, assertActiveAgency, assertActiveCompany } from '../../services/archive';
+import { strip as stripInterviewMoney } from './interviews';
 
 const r = Router();
 const body = z.object({
@@ -25,9 +26,9 @@ const body = z.object({
 /** Commercial terms of an order: only users with finance permission (erp.finance) may set or see them.
  *  Salary / food allowance are job-offer details for recruiters and stay visible. */
 export const FINANCE_FIELDS = ['ratePerHead', 'revenueTrigger', 'qvcFee', 'visaFee', 'qvcPayer', 'visaPayer'] as const;
-const hideMoney = (o: any, fin: boolean) => { if (!fin) for (const k of FINANCE_FIELDS) delete o[k]; return o; };
+export const hideMoney = (o: any, fin: boolean) => { if (!fin) for (const k of FINANCE_FIELDS) delete o[k]; return o; };
 /** Silently drops finance fields sent by a user without finance permission (same as the edit form always did). */
-const stripMoney = (x: any, fin: boolean) => { if (!fin) for (const k of FINANCE_FIELDS) delete x[k]; return x; };
+export const stripMoney = (x: any, fin: boolean) => { if (!fin) for (const k of FINANCE_FIELDS) delete x[k]; return x; };
 
 r.get('/', async (req, res) => {
   const q = parse(z.object({ clientId: optId(), status: optStr(40), q: optStr(100) }), req.query);
@@ -51,6 +52,7 @@ r.post('/', async (req, res) => {
   assertActiveCompany(client);
   stripMoney(x, hasFinance(req.user));
   const agency = x.agencyId ? await prisma.agency.findFirst({ where: { id: x.agencyId, workspace: req.ws } }) : null;
+  if (x.agencyId && !agency) throw notFound('Agency not found');
   assertActiveAgency(agency);
   const o = await prisma.$transaction(async (tx) => {
     const code = await nextCode(tx, req.ws, 'order', 'ORD', (c) => tx.order.findUnique({ where: { workspace_code: { workspace: req.ws, code: c } } }));
@@ -64,7 +66,7 @@ r.post('/', async (req, res) => {
 });
 r.get('/:id', async (req, res) => {
   const o = await prisma.order.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: {
-    client: { select: { id: true, name: true } }, agencyRef: true, lead: { select: { id: true, code: true, executive: { select: { name: true } } } }, requirement: true,
+    client: { select: { id: true, name: true, archivedAt: true } }, agencyRef: true, lead: { select: { id: true, code: true, executive: { select: { name: true } } } }, requirement: true,
     candidates: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, name: true, status: true, passport: true, country: true, process: { select: { currentStep: true } } } },
     visaQuotas: true, submissions: { orderBy: { submittedAt: 'desc' }, include: { _count: { select: { items: true } } } }, interviewsV2: { orderBy: { date: 'desc' } },
     documents: { where: { isCurrent: true }, include: { file: { select: { id: true, originalName: true, mime: true, size: true } } } },
@@ -78,6 +80,7 @@ r.get('/:id', async (req, res) => {
     deployed: o.candidates.filter((c) => ['Arrived', 'Joined', 'Warranty'].includes(c.status)).length,
     revenueEarned: fin ? o.candidates.reduce((s, c) => s + earned(c, o as any), 0) : undefined,
   };
+  if (!fin) o.interviewsV2.forEach((i) => stripInterviewMoney(i, fin));
   res.json({ ...hideMoney(o, fin), summary });
 });
 r.put('/:id', async (req, res) => {
@@ -88,7 +91,7 @@ r.put('/:id', async (req, res) => {
   if (x.clientId && x.clientId !== o.clientId) throw conflict('The company of an order cannot be changed – create a new order instead');
   const { clientId: _c, orderDate, agencyId, ...rest } = x;
   const data: any = defined({ ...rest, country: x.country ? canonicalCountry(x.country) : undefined, orderDate: orderDate === undefined ? undefined : dateOnly(orderDate) });
-  if (agencyId !== undefined) { const a = agencyId ? await prisma.agency.findFirst({ where: { id: agencyId, workspace: req.ws } }) : null; if (a && a.id !== o.agencyId) assertActiveAgency(a); data.agencyId = a?.id ?? null; data.agency = a?.name ?? ''; }
+  if (agencyId !== undefined) { const a = agencyId ? await prisma.agency.findFirst({ where: { id: agencyId, workspace: req.ws } }) : null; if (agencyId && !a) throw notFound('Agency not found'); if (a && a.id !== o.agencyId) assertActiveAgency(a); data.agencyId = a?.id ?? null; data.agency = a?.name ?? ''; }
   const u = await prisma.order.update({ where: { id: o.id }, data });
   await audit(req, 'ORDER_UPDATED', 'orders', o.id, `Order ${o.code} updated${x.status && x.status !== o.status ? ` (status ${o.status} → ${x.status})` : ''}`, { code: o.code });
   emitApp('ERP', 'order:changed', { id: o.id });
@@ -96,9 +99,18 @@ r.put('/:id', async (req, res) => {
 });
 r.delete('/:id', async (req, res) => {
   if (!isErpAdmin(req.user)) throw forbidden('Only an administrator can delete orders');
-  const o = await prisma.order.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: { _count: { select: { candidates: true, agencyOrders: true, submissions: true } } } });
+  const o = await prisma.order.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: { _count: { select: {
+    candidates: true, agencyOrders: true, submissions: true, financeLinks: true, allocationsV8: true, allocations: true, interviewsV2: true, documents: true, visaQuotas: true,
+    demands: true, contracts: true, warrantyCases: true, serviceTerms: true,
+  } } } });
   if (!o) throw notFound('Order not found');
   if (o._count.candidates || o._count.agencyOrders || o._count.submissions) throw conflict('This order has candidates, CV submissions or agency orders – set its status to Closed instead');
+  // Deleting would silently unlink (or, for documents, remove) these records: refuse and say what is linked.
+  const linked = ([
+    ['financeLinks', 'finance entries'], ['allocationsV8', 'finance allocations'], ['allocations', 'agency allocations'], ['interviewsV2', 'interviews'], ['documents', 'documents'],
+    ['visaQuotas', 'visa quotas'], ['demands', 'demand letters'], ['contracts', 'contracts'], ['warrantyCases', 'warranty cases'], ['serviceTerms', 'service-fee terms'],
+  ] as const).filter(([k]) => (o._count as any)[k] > 0).map(([k, label]) => `${(o._count as any)[k]} ${label}`);
+  if (linked.length) throw conflict(`Order ${o.code} cannot be deleted because it is linked to ${linked.join(', ')} – set its status to Closed instead`, { linked });
   if (o.leadId) throw conflict('This order came from a marketing lead and is kept for the transfer history – set its status to Closed instead');
   await prisma.order.delete({ where: { id: o.id } });
   await audit(req, 'ORDER_DELETED', 'orders', o.id, `Order ${o.code} deleted`, { code: o.code });

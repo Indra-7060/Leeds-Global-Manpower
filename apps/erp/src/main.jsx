@@ -23,6 +23,23 @@ import Candidates from './pages/Candidates';
 import CandidateDetail from './pages/CandidateDetail';
 import Expiring from './pages/Expiring';
 import Agencies from './pages/Agencies';
+import Domestic from './pages/Domestic';
+import DomesticDetail from './pages/DomesticDetail';
+import CorporateVacancies from './pages/CorporateVacancies';
+import VacancyDetail from './pages/VacancyDetail';
+import CorporatePlacements from './pages/CorporatePlacements';
+import PlacementDetail from './pages/PlacementDetail';
+import PlacementFees from './pages/PlacementFees';
+import Contracts from './pages/Contracts';
+import ContractDetail from './pages/ContractDetail';
+import Warranty from './pages/Warranty';
+import WarrantyDetail from './pages/WarrantyDetail';
+import DemandLetters from './pages/DemandLetters';
+import DemandLetterDetail from './pages/DemandLetterDetail';
+import Tickets from './pages/Tickets';
+import Tasks from './pages/Tasks';
+import ServiceFees from './pages/ServiceFees';
+import ServiceFeeTermDetail from './pages/ServiceFeeTermDetail';
 
 // Navigation follows the client's workflow order (V4): visits → leads → companies & orders → CVs → interviews → payments → candidates.
 const nav = [
@@ -32,6 +49,7 @@ const nav = [
   { to: '/leads', label: 'Marketing leads', short: 'Leads', icon: '➜', mobile: true },
   { to: '/companies', label: 'Companies', icon: '🏢' },
   { to: '/orders', label: 'Orders', icon: '📋', mobile: true },
+  { to: '/demand-letters', label: 'Demand letters', icon: '📄' },
   { section: '2 · Sourcing' },
   { to: '/cv', label: 'CV intake', icon: '✉' },
   { to: '/submissions', label: 'CV submissions', icon: '📤' },
@@ -39,10 +57,22 @@ const nav = [
   { section: '3 · Money', perm: 'erp.finance' },
   { to: '/agency-orders', label: 'Agency orders & payments', icon: '💳', perm: 'erp.finance' },
   { to: '/monthly', label: 'Monthly cost tracker', icon: '📊', perm: 'erp.finance' },
+  { to: '/service-fees', label: 'Service fees', icon: '🧾', perm: 'erp.finance' },
   { section: '4 · Processing' },
   { to: '/candidates', label: 'Candidates', icon: '👤', mobile: true },
+  { to: '/tickets', label: 'Tickets & arrivals', icon: '✈' },
+  { to: '/warranty', label: 'Warranty & replacement', icon: '🛡' },
   { to: '/expiring', label: 'Expiring documents', icon: '⏳' },
   { to: '/agencies', label: 'Overseas agencies', icon: '🌐' },
+  { section: '5 · Domestic workers' },
+  { to: '/domestic', label: 'Domestic cases', icon: '🏠' },
+  { section: '6 · Corporate' },
+  { to: '/corporate/vacancies', label: 'Vacancies', icon: '💼' },
+  { to: '/corporate/placements', label: 'Placements', icon: '🤝' },
+  { to: '/corporate/fees', label: 'Placement fees', icon: '💰', perm: 'erp.finance' },
+  { section: '7 · Control' },
+  { to: '/contracts', label: 'Contracts', icon: '📑', perm: 'erp.contracts.view' },
+  { to: '/tasks', label: 'Tasks', icon: '✓' },
   { to: '/team', label: 'Team', icon: '👥', perm: 'erp.users.manage' },
 ];
 
@@ -73,6 +103,23 @@ createRoot(document.getElementById('root')).render(
               <Route path="monthly" element={<Monthly />} />
               <Route path="candidates" element={<Candidates />} />
               <Route path="candidates/:id" element={<CandidateDetail />} />
+              <Route path="domestic" element={<Domestic />} />
+              <Route path="domestic/:id" element={<DomesticDetail />} />
+              <Route path="corporate/vacancies" element={<CorporateVacancies />} />
+              <Route path="corporate/vacancies/:id" element={<VacancyDetail />} />
+              <Route path="corporate/placements" element={<CorporatePlacements />} />
+              <Route path="corporate/placements/:id" element={<PlacementDetail />} />
+              <Route path="corporate/fees" element={<PlacementFees />} />
+              <Route path="contracts" element={<Contracts />} />
+              <Route path="contracts/:id" element={<ContractDetail />} />
+              <Route path="warranty" element={<Warranty />} />
+              <Route path="warranty/:id" element={<WarrantyDetail />} />
+              <Route path="demand-letters" element={<DemandLetters />} />
+              <Route path="demand-letters/:id" element={<DemandLetterDetail />} />
+              <Route path="tickets" element={<Tickets />} />
+              <Route path="tasks" element={<Tasks />} />
+              <Route path="service-fees" element={<ServiceFees />} />
+              <Route path="service-fees/terms/:id" element={<ServiceFeeTermDetail />} />
               <Route path="expiring" element={<Expiring />} />
               <Route path="agencies" element={<Agencies />} />
               <Route path="team" element={<UsersPage title="Recruitment team" />} />

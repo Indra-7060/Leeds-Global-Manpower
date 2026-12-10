@@ -1,6 +1,6 @@
 import { simpleParser } from 'mailparser';
 import { prisma } from '../db';
-import { saveUpload } from './files';
+import { storeWithRecords } from './files';
 import { attachmentText, guessFields } from './extract';
 
 const CV_MIME = /pdf|msword|wordprocessingml|rtf|opendocument\.text|text\/plain|image\/(jpeg|png|webp|heic)/i;
@@ -28,16 +28,17 @@ export async function importEmail(raw: Buffer, ws: string, userId: number | null
     const key = msgId ? `${msgId}#${i}`.slice(0, 255) : null;
     if (key && (await prisma.cvIntakeItem.findUnique({ where: { messageId: key } }))) { out.duplicates++; continue; }
     try {
-      const file = await saveUpload({ buffer: a.content, originalname: a.filename || `attachment-${i + 1}` }, ws, userId);
+      await storeWithRecords({ buffer: a.content, originalname: a.filename || `attachment-${i + 1}` }, ws, userId, ['image', 'document'], async (tx, file) => {
       const text = await attachmentText(a.content, file.mime);
       const g = guessFields(text + '\n' + (mail.text || ''), file.originalName);
-      const item = await prisma.cvIntakeItem.create({ data: {
+      const item = await tx.cvIntakeItem.create({ data: {
         workspace: ws, filename: file.originalName, size: file.size, type: file.originalName.split('.').pop()!.slice(0, 10).toLowerCase(), source, status: 'Needs review',
         extractedEmail: g.email || from, extractedPhone: g.phone, preview: text.slice(0, 1900), receivedAt: mail.date ?? new Date(),
         messageId: key, emailFrom: from, emailSubject: subject, fullName: g.fullName, passportNo: g.passportNo, nationality: g.nationality, position: g.position, experience: g.experience,
         extracted: g, importedById: userId,
       } });
-      await prisma.document.create({ data: { workspace: ws, category: 'CV', title: file.originalName, fileId: file.id, cvIntakeId: item.id, uploadedById: userId } });
+      await tx.document.create({ data: { workspace: ws, category: 'CV', title: file.originalName, fileId: file.id, cvIntakeId: item.id, uploadedById: userId } });
+      });
       out.created++;
     } catch (e: any) { out.errors.push(`${a.filename || 'attachment'}: ${e.message}`); }
   }

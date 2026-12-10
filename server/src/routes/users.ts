@@ -12,6 +12,7 @@ import { audit } from '../services/audit';
 import { publicUser } from './auth';
 
 const select = { id: true, name: true, email: true, username: true, role: true, active: true, placeholder: true, executiveNo: true, phone: true, territory: true, notes: true, lastLoginAt: true, createdAt: true, mustChangePassword: true } as const;
+const pickerSelect = { id: true, name: true, role: true, active: true, placeholder: true, executiveNo: true } as const;
 
 /** User administration for one website. Each admin can only manage the roles listed in MANAGEABLE. */
 export function usersRouter(app: App) {
@@ -20,9 +21,10 @@ export function usersRouter(app: App) {
   const manageable = (role: string) => (MANAGEABLE[app][role as Role] ?? []) as string[];
 
   // Everyone may list the active colleagues of their website (for assignment pickers); admins also see inactive/placeholder slots.
+  // Non-administrators get only what a picker needs – no e-mail, username, phone, notes, sign-in times or password state.
   r.get('/', async (req, res) => {
     const admin = manageable(req.user.role).length > 0;
-    const users = await prisma.user.findMany({ where: { role: { in: APP_ROLES[app] }, ...(admin ? {} : { active: true, placeholder: false }) }, select, orderBy: [{ executiveNo: 'asc' }, { name: 'asc' }] });
+    const users = await prisma.user.findMany({ where: { role: { in: APP_ROLES[app] }, ...(admin ? {} : { active: true, placeholder: false }) }, select: admin ? select : pickerSelect, orderBy: [{ executiveNo: 'asc' }, { name: 'asc' }] });
     res.json(users.map((u) => ({ ...u, roleLabel: ROLE_LABELS[u.role as Role] ?? u.role, manageable: manageable(req.user.role).includes(u.role) })));
   });
   r.get('/roles', requirePerm(perm), (req, res) => res.json(manageable(req.user.role).map((id) => ({ id, label: ROLE_LABELS[id as Role] }))));

@@ -2,14 +2,14 @@ import { Router } from 'express';
 import { activeCompany } from '../../services/archive';
 import { z } from 'zod';
 import { prisma, type Tx } from '../../db';
-import { isCrmAdmin } from '../../lib/auth';
+import { isCrmAdmin, assertAppUser } from '../../lib/auth';
 import { VISIT_OUTCOMES, CLOSED_OUTCOMES, FOLLOW_KEYS } from '../../lib/constants';
 import { parse, reqStr, optStr, optEmail, optCoord, optId, optNum, optDate, reqDate, time } from '../../lib/validate';
 import { paging, paged, intId, sendCsv } from '../../lib/http';
 import { today, dateOnly, localToUtc, localDate, iso } from '../../lib/dates';
 import { notFound, forbidden, conflict, badRequest } from '../../lib/errors';
 import { audit } from '../../services/audit';
-import { upload, saveUpload } from '../../services/files';
+import { upload, storeWithRecords } from '../../services/files';
 import { dueFor } from '../../services/followups';
 import { nextCode } from '../../services/numbering';
 import { notifyRoles } from '../../services/notify';
@@ -49,13 +49,27 @@ const reqData = (q: z.infer<typeof requirementBody>) => ({ trade: q.trade, quant
   accommodation: q.accommodation ?? '', transport: q.transport ?? '', contractYears: q.contractYears ?? null, workCountry: q.workCountry || 'Qatar', notes: q.notes ?? null });
 export { reqData };
 
+/** Locks the visit row for the rest of the transaction (double clicks / two devices are handled one after the other) and returns its current status. */
+async function lockVisit(tx: Tx, id: number) {
+  await tx.$queryRaw`SELECT id FROM visits WHERE id = ${id} FOR UPDATE`;
+  return (await tx.visit.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
+}
+const COMPANY_LABELS: Record<string, string> = { industry: 'industry', address: 'address', city: 'city', country: 'country', phone: 'phone', email: 'e-mail', website: 'website', crNo: 'CR number', notes: 'notes' };
+const shown = (v: unknown) => (v == null || v === '' ? '—' : String(v));
+
 /** Applies a visit report — company/contact details, follow-up, requirements and an optional lead — in ONE transaction. */
 async function applyReport(tx: Tx, req: any, visit: any, x: Report, extra: Record<string, unknown> = {}) {
+  await lockVisit(tx, visit.id); // one report at a time per visit: never two leads / follow-up sets
   const userId = visit.userId ?? req.user.id;
   if (x.companyDetails) {
     const d: any = { ...x.companyDetails }; delete d.name; delete d.assignedToId;
     Object.keys(d).forEach((k) => d[k] === undefined && delete d[k]);
-    if (Object.keys(d).length) await tx.client.update({ where: { id: visit.clientId }, data: d });
+    if (Object.keys(d).length) {
+      const before: any = await tx.client.findUniqueOrThrow({ where: { id: visit.clientId } });
+      const after: any = await tx.client.update({ where: { id: visit.clientId }, data: d });
+      const changes = Object.keys(d).filter((k) => shown(before[k]) !== shown(after[k])).map((k) => `${COMPANY_LABELS[k] ?? k}: ${shown(before[k])} → ${shown(after[k])}`);
+      if (changes.length) await audit(req, 'COMPANY_UPDATED', 'clients', visit.clientId, `Company ${after.name} updated from visit #${visit.id} – ${changes.join('; ')}`, { client: after.name, tx });
+    }
   }
   let contactId = visit.contactId;
   if (x.contact?.name) {
@@ -132,6 +146,10 @@ r.post('/check-in', async (req, res) => {
   const open = await prisma.visit.findFirst({ where: { userId: req.user.id, status: 'IN_PROGRESS' }, include: { client: true } });
   if (open) throw conflict(`You are still checked in at ${open.client.name}. Check out of that visit first.`, { visitId: open.id });
   const visit = await prisma.$transaction(async (tx) => {
+    // Re-check under a lock on the user row: two check-ins sent at the same moment cannot both open a visit.
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${req.user.id} FOR UPDATE`;
+    const still = await tx.visit.findFirst({ where: { userId: req.user.id, status: 'IN_PROGRESS' }, include: { client: { select: { name: true } } } });
+    if (still) throw conflict(`You are still checked in at ${still.client.name}. Check out of that visit first.`, { visitId: still.id });
     let clientId = x.clientId;
     if (!clientId) clientId = (await findOrCreateCompany(tx, req.ws, { ...x.company!, assignedToId: req.user.id }, req.user.id)).id;
     else await activeCompany(tx, req.ws, clientId);
@@ -147,7 +165,10 @@ r.post('/:id/check-out', async (req, res) => {
   const v = await loadVisit(req, intId(req.params.id));
   if (v.status !== 'IN_PROGRESS') throw conflict('This visit is already closed');
   const x = parse(report, req.body);
-  const out = await prisma.$transaction((tx) => applyReport(tx, req, v, x, { status: 'COMPLETED', checkOutAt: new Date(), checkOutLat: x.lat, checkOutLng: x.lng }));
+  const out = await prisma.$transaction(async (tx) => {
+    if ((await lockVisit(tx, v.id)) !== 'IN_PROGRESS') throw conflict('This visit is already closed');
+    return applyReport(tx, req, v, x, { status: 'COMPLETED', checkOutAt: new Date(), checkOutLat: x.lat, checkOutLng: x.lng });
+  });
   await audit(req, 'VISIT_CHECK_OUT', 'visits', v.id, `${v.client.name} – ${x.outcome}`, { client: v.client.name });
   await afterLead(req, out.lead, v.client.name);
   emitApp('CRM', 'visit:changed', { id: v.id, userId: v.userId }); emitApp('CRM', 'followup:changed', {});
@@ -162,7 +183,7 @@ r.post('/', async (req, res) => {
   if (base.checkOutTime <= base.checkInTime) throw badRequest('Check-out time must be after check-in time', { checkOutTime: 'Must be after check-in' });
   if (base.visitDate > localDate()) throw badRequest('Visit date cannot be in the future', { visitDate: 'Future date' });
   const userId = isCrmAdmin(req.user) && base.userId ? base.userId : req.user.id;
-  const who = userId === req.user.id ? req.user : await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  const who = userId === req.user.id ? req.user : await assertAppUser(userId, 'CRM', 'userId');
   const out = await prisma.$transaction(async (tx) => {
     let clientId = base.clientId;
     if (!clientId) clientId = (await findOrCreateCompany(tx, req.ws, { ...base.company!, assignedToId: userId }, req.user.id)).id;
@@ -188,7 +209,10 @@ r.put('/:id', async (req, res) => {
     if (times.checkOutTime <= times.checkInTime) throw badRequest('Check-out time must be after check-in time', { checkOutTime: 'Must be after check-in' });
     const d = iso(v.date); extra.checkInAt = localToUtc(d, times.checkInTime); extra.checkOutAt = localToUtc(d, times.checkOutTime);
   }
-  const out = await prisma.$transaction((tx) => applyReport(tx, req, v, x, extra));
+  const out = await prisma.$transaction(async (tx) => {
+    if ((await lockVisit(tx, v.id)) !== 'COMPLETED') throw conflict('Check out of the visit to complete its report');
+    return applyReport(tx, req, v, x, extra);
+  });
   await audit(req, 'VISIT_UPDATED', 'visits', v.id, `Visit report updated: ${v.client.name}`, { client: v.client.name });
   await afterLead(req, out.lead, v.client.name);
   emitApp('CRM', 'visit:changed', { id: v.id }); emitApp('CRM', 'followup:changed', {});
@@ -197,7 +221,8 @@ r.put('/:id', async (req, res) => {
 r.post('/:id/cancel', async (req, res) => {
   const v = await loadVisit(req, intId(req.params.id));
   if (v.status !== 'IN_PROGRESS') throw conflict('Only an open visit can be cancelled');
-  await prisma.visit.update({ where: { id: v.id }, data: { status: 'CANCELLED', checkOutAt: new Date(), outcome: 'Cancelled', notes: String(req.body?.reason || 'Cancelled').slice(0, 500) } });
+  const n = await prisma.visit.updateMany({ where: { id: v.id, status: 'IN_PROGRESS' }, data: { status: 'CANCELLED', checkOutAt: new Date(), outcome: 'Cancelled', notes: String(req.body?.reason || 'Cancelled').slice(0, 500) } });
+  if (!n.count) throw conflict('Only an open visit can be cancelled'); // checked out / cancelled meanwhile
   await audit(req, 'VISIT_CANCELLED', 'visits', v.id, `Visit #${v.id} at ${v.client.name} cancelled`, { client: v.client.name });
   emitApp('CRM', 'visit:changed', { id: v.id, userId: v.userId });
   res.json({ ok: true });
@@ -209,8 +234,8 @@ r.post('/:id/cards', upload.array('files', 6), async (req, res) => {
   if (!files.length) throw badRequest('Choose at least one image');
   const created: any[] = [];
   for (const f of files) {
-    const file = await saveUpload(f, req.ws, req.user.id, ['image', 'document']);
-    created.push(await prisma.document.create({ data: { workspace: req.ws, category: 'VISITING_CARD', title: file.originalName, fileId: file.id, visitId: v.id, clientId: v.clientId, uploadedById: req.user.id }, include: { file: true } }));
+    created.push(await storeWithRecords(f, req.ws, req.user.id, ['image', 'document'], (tx, file) =>
+      tx.document.create({ data: { workspace: req.ws, category: 'VISITING_CARD', title: file.originalName, fileId: file.id, visitId: v.id, clientId: v.clientId, uploadedById: req.user.id }, include: { file: true } })));
   }
   await audit(req, 'VISITING_CARD_UPLOADED', 'visits', v.id, `${created.length} visiting card file(s) for ${v.client.name}`, { client: v.client.name });
   emitApp('CRM', 'visit:changed', { id: v.id });

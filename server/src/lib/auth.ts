@@ -3,7 +3,9 @@ import { prisma } from '../db';
 import { env } from '../env';
 import { verifyAccessToken } from '../services/tokens';
 import { APP_ROLES, can, type App } from './roles';
-import { forbidden, unauthorized } from './errors';
+import { AppError, badRequest, forbidden, unauthorized } from './errors';
+
+const PASSWORD_PENDING_ALLOWED = /^\/api\/(crm|erp)\/(auth|notifications)(\/|$)/;
 
 /** Verifies the Bearer access token for this website and re-checks the account in the database on every request. */
 export const requireAuth = (app: App) => async (req: Request, _res: Response, next: NextFunction) => {
@@ -13,6 +15,9 @@ export const requireAuth = (app: App) => async (req: Request, _res: Response, ne
   if (!user || !user.active || user.placeholder) throw unauthorized('Account is not active');
   if (user.role !== claims.role) throw unauthorized('Your role changed – please sign in again');
   if (!APP_ROLES[app].includes(user.role as any)) throw forbidden('This account cannot use this website');
+  // First sign-in / admin-set password: until the user picks their own password only the endpoints the
+  // change-password screen needs are open (/auth/* incl. /auth/me + /auth/change-password, and the header's notifications).
+  if (user.mustChangePassword && !PASSWORD_PENDING_ALLOWED.test(`${req.baseUrl}${req.path}`)) throw new AppError(403, 'Please change your password first', 'PASSWORD_CHANGE_REQUIRED');
   const { active: _a, placeholder: _p, ...u } = user;
   req.user = u; req.appName = app;
   const asked = String(req.headers['x-workspace'] || '');
@@ -26,3 +31,15 @@ export const requirePerm = (...perms: string[]) => (req: Request, _res: Response
 export const isCrmAdmin = (u: { role: string }) => can(u.role, 'crm.admin');
 export const isErpAdmin = (u: { role: string }) => can(u.role, 'erp.admin');
 export const hasFinance = (u: { role: string }) => can(u.role, 'erp.finance');
+/**
+ * An assignee / executive picked in a form must be an active (non-placeholder) user whose role may use that website
+ * (same rule as the attendance screen). Returns the user's id and name.
+ */
+export async function assertAppUser(id: number, app: App, field = 'assignedToId') {
+  const u = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, role: true, active: true, placeholder: true } });
+  if (!u || !u.active || u.placeholder || !APP_ROLES[app].includes(u.role as any)) {
+    const who = app === 'CRM' ? 'marketing' : 'recruitment';
+    throw badRequest(`Choose an active ${who} user`, { [field]: `Not an active ${who} user` });
+  }
+  return { id: u.id, name: u.name };
+}

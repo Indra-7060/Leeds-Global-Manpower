@@ -4,6 +4,7 @@ import { Badge, Button, DL, ErrorBox, Input, Loading, Modal, PageHeader, Select,
 import { api } from '../api';
 import { Section, StageBadge, StepBadge, docLabel, useCandidateMeta } from '../components/common';
 import { CandidateForm } from './Candidates';
+import { TravelPanel } from '../components/TravelPanel';
 
 const label = docLabel;
 const iso = (d) => (d ? String(d).slice(0, 10) : '');
@@ -34,6 +35,7 @@ export default function CandidateDetail() {
         </Section>
       </div>
       <Tracker candidate={x} steps={meta.data.steps} statuses={meta.data.stepStatuses} onSaved={c.reload} />
+      <TravelPanel candidateId={x.id} className="mt-4" reloadKey={`${x.updatedAt}|${x.process?.updatedAt}|${x.documents.length}`} onChanged={c.reload} onUploadTicket={() => setUpload({ category: 'TICKET' })} />
       <Section title="Documents" className="mt-4" actions={<Button size="sm" onClick={() => setUpload({})}>+ Upload document</Button>}>
         {x.missingDocs.length > 0 && <p className="mb-3 text-sm text-warn">Missing: {x.missingDocs.map(label).join(', ')}</p>}
         {Object.keys(byCat).length === 0 ? <p className="text-sm text-muted">No documents yet</p> : (

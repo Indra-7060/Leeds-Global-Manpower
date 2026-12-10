@@ -6,7 +6,23 @@ import { AppError } from './errors';
 export function notFoundHandler(req: Request, res: Response) {
   res.status(404).json({ error: { code: 'NOT_FOUND', message: `No route ${req.method} ${req.path}` } });
 }
-export function errorHandler(err: any, _req: Request, res: Response, _next: NextFunction) {
+const isPrismaError = (err: any) =>
+  err instanceof Prisma.PrismaClientKnownRequestError || err instanceof Prisma.PrismaClientUnknownRequestError || err instanceof Prisma.PrismaClientValidationError
+  || err instanceof Prisma.PrismaClientRustPanicError || err instanceof Prisma.PrismaClientInitializationError || /^PrismaClient/.test(String(err?.name ?? ''));
+/**
+ * Logs an unexpected error. Prisma errors embed the query arguments in their message (password hashes, personal data, tokens),
+ * so for them only name / code / the last message line (the actual reason, never the argument dump), truncated, are written.
+ */
+export function logUnexpected(err: any, req: { method?: string; originalUrl?: string }, label = '') {
+  const where = `${req.method ?? ''} ${String(req.originalUrl ?? '').split('?')[0]}`.trim();
+  if (isPrismaError(err)) {
+    const reason = String(err?.message ?? '').split('\n').map((l) => l.trim()).filter(Boolean).pop() ?? '';
+    console.error(`[${where}]${label ? ` ${label}` : ''} ${String(err?.name || 'PrismaError')}${err?.code ? ` ${err.code}` : ''}: ${reason.slice(0, 300)}`);
+    return;
+  }
+  console.error(`[${where}]${label ? ` ${label}` : ''}`, err instanceof Error ? String(err.stack || `${err.name}: ${err.message}`).slice(0, 4000) : String(err).slice(0, 1000));
+}
+export function errorHandler(err: any, req: Request, res: Response, _next: NextFunction) {
   if (err instanceof AppError) return res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
   if (err instanceof multer.MulterError) return res.status(400).json({ error: { code: 'UPLOAD_ERROR', message: err.code === 'LIMIT_FILE_SIZE' ? 'File is too large' : err.message } });
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
@@ -17,9 +33,9 @@ export function errorHandler(err: any, _req: Request, res: Response, _next: Next
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: { code: 'BAD_JSON', message: 'Malformed JSON' } });
   if (err?.type === 'entity.too.large') return res.status(413).json({ error: { code: 'TOO_LARGE', message: 'Request is too large' } });
   if (err instanceof Prisma.PrismaClientInitializationError) {
-    console.error('Database unavailable:', err.message);
+    logUnexpected(err, req, 'Database unavailable');
     return res.status(503).json({ error: { code: 'DB_UNAVAILABLE', message: 'Database is temporarily unavailable. Please try again.' } });
   }
-  console.error(err);
+  logUnexpected(err, req);
   res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Something went wrong. Please try again.' } });
 }

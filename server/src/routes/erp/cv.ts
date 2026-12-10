@@ -5,7 +5,7 @@ import { parse, reqStr, optStr, optEmail, optDate, optId, reqInt } from '../../l
 import { intId, paging, paged } from '../../lib/http';
 import { dateOnly } from '../../lib/dates';
 import { badRequest, notFound, conflict } from '../../lib/errors';
-import { upload, saveUpload } from '../../services/files';
+import { upload, storeWithRecords } from '../../services/files';
 import { importEmail, splitMbox } from '../../services/emailImport';
 import { syncMailbox, mailboxStatus } from '../../services/imap';
 import { attachmentText, guessFields } from '../../services/extract';
@@ -63,10 +63,12 @@ r.post('/intake/files', upload.array('files', 10), async (req, res) => {
   if (!files.length) throw badRequest('Choose CV files');
   const created: any[] = [];
   for (const f of files) {
-    const file = await saveUpload(f, req.ws, req.user.id);
-    const g = guessFields(await attachmentText(f.buffer, file.mime), file.originalName);
-    const item = await prisma.cvIntakeItem.create({ data: { workspace: req.ws, filename: file.originalName, size: file.size, type: file.originalName.split('.').pop()!.slice(0, 10).toLowerCase(), source: String(req.body?.source || 'Direct upload').slice(0, 30), status: 'Needs review', extractedEmail: g.email, extractedPhone: g.phone, fullName: g.fullName, passportNo: g.passportNo, nationality: g.nationality, position: g.position, experience: g.experience, extracted: g, importedById: req.user.id, agency: String(req.body?.agency || '').slice(0, 190) } });
-    await prisma.document.create({ data: { workspace: req.ws, category: 'CV', title: file.originalName, fileId: file.id, cvIntakeId: item.id, uploadedById: req.user.id } });
+    const item = await storeWithRecords(f, req.ws, req.user.id, ['image', 'document'], async (tx, file) => {
+      const g = guessFields(await attachmentText(f.buffer, file.mime), file.originalName);
+      const item = await tx.cvIntakeItem.create({ data: { workspace: req.ws, filename: file.originalName, size: file.size, type: file.originalName.split('.').pop()!.slice(0, 10).toLowerCase(), source: String(req.body?.source || 'Direct upload').slice(0, 30), status: 'Needs review', extractedEmail: g.email, extractedPhone: g.phone, fullName: g.fullName, passportNo: g.passportNo, nationality: g.nationality, position: g.position, experience: g.experience, extracted: g, importedById: req.user.id, agency: String(req.body?.agency || '').slice(0, 190) } });
+      await tx.document.create({ data: { workspace: req.ws, category: 'CV', title: file.originalName, fileId: file.id, cvIntakeId: item.id, uploadedById: req.user.id } });
+      return item;
+    });
     created.push(item);
   }
   emitApp('ERP', 'cv:changed', {});
@@ -95,11 +97,26 @@ r.post('/intake/manual', async (req, res) => {
   emitApp('ERP', 'cv:changed', {});
   res.status(201).json(it);
 });
+const INTAKE_FIELDS: [string, string][] = [['fullName', 'name'], ['passportNo', 'passport'], ['nationality', 'nationality'], ['position', 'position'], ['experience', 'experience'], ['extractedEmail', 'e-mail'], ['extractedPhone', 'phone'], ['status', 'status'], ['note', 'note'], ['agency', 'agency']];
 r.put('/intake/:id', async (req, res) => {
-  const it = await prisma.cvIntakeItem.findFirst({ where: { id: intId(req.params.id), workspace: req.ws } });
+  const it = await prisma.cvIntakeItem.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: { candidates: { select: { id: true, code: true } } } });
   if (!it) throw notFound('CV not found');
   const x = parse(z.object({ fullName: optStr(160), passportNo: optStr(30), nationality: optStr(80), position: optStr(120), experience: optStr(160), extractedEmail: optStr(190), extractedPhone: optStr(40), status: z.enum(['Needs review', 'Reviewed', 'Ignored']).optional(), note: optStr(190), agency: optStr(190) }), req.body);
-  res.json(await prisma.cvIntakeItem.update({ where: { id: it.id }, data: { ...(x as any), reviewedAt: new Date() } }));
+  const { candidates, ...before } = it;
+  // Once a candidate exists the CV stays "Candidate created": re-opening it would allow a second candidate from the same CV.
+  const done = it.status === 'Candidate created' || candidates.length > 0;
+  if (done && x.status !== undefined && x.status !== it.status) throw conflict(`A candidate${candidates[0] ? ` (${candidates[0].code})` : ''} was already created from this CV – its status cannot be changed`, { status: 'Candidate created' });
+  const data = { ...(x as any), reviewedAt: new Date() };
+  if (x.status !== undefined) { // conditional: a candidate created meanwhile keeps the status
+    const n = await prisma.cvIntakeItem.updateMany({ where: { id: it.id, status: { not: 'Candidate created' } }, data });
+    if (!n.count) throw conflict('A candidate was already created from this CV – its status cannot be changed', { status: 'Candidate created' });
+  } else await prisma.cvIntakeItem.update({ where: { id: it.id }, data });
+  const u = await prisma.cvIntakeItem.findUniqueOrThrow({ where: { id: it.id } });
+  const show = (v: unknown) => (v == null || v === '' ? '—' : String(v));
+  const changes = INTAKE_FIELDS.filter(([k]) => show((before as any)[k]) !== show((u as any)[k])).map(([k, l]) => `${l}: ${show((before as any)[k])} → ${show((u as any)[k])}`).join('; ');
+  await audit(req, 'CV_UPDATED', 'cv_inbox', it.id, `CV ${u.fullName || u.filename} updated${changes ? ` – ${changes}` : ' (no changes)'}`);
+  emitApp('ERP', 'cv:changed', {});
+  res.json(u);
 });
 /** Every version of the CV file(s) of an intake item, newest first – earlier versions are never deleted. */
 r.get('/intake/:id/documents', async (req, res) => {
@@ -141,6 +158,9 @@ r.post('/intake/:id/candidate', async (req, res) => {
   const order = await prisma.order.findFirst({ where: { id: x.orderId, workspace: req.ws }, include: { client: true } });
   if (!order) throw notFound('Order not found');
   const c = await prisma.$transaction(async (tx) => {
+    // Claim the CV first: of two requests sent at the same moment only one creates a candidate.
+    const claimed = await tx.cvIntakeItem.updateMany({ where: { id: it.id, status: { not: 'Candidate created' } }, data: { status: 'Candidate created', reviewedAt: new Date() } });
+    if (!claimed.count) throw conflict('A candidate was already created from this CV');
     const c = await createCandidate(tx, req.ws, req.user.role, req.user.id, { name: x.name, passport: x.passport, clientId: order.clientId, clientName: order.client.name, orderId: order.id, country: x.country, trade: x.trade || order.trade, agency: x.agency || it.agency, phone: x.phone, email: x.email, nationality: x.nationality, dateOfBirth: dateOnly(x.dateOfBirth), passportExpiry: dateOnly(x.passportExpiry), experience: x.experience, cvIntakeId: it.id });
     await copyIntakeDocuments(tx, req.ws, it.id, c.id); // all versions, with status / expiry / history kept
     await tx.cvIntakeItem.update({ where: { id: it.id }, data: { status: 'Candidate created', client: order.client.name, country: x.country, reviewedAt: new Date() } });

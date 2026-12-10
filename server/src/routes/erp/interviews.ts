@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db';
-import { isErpAdmin, hasFinance } from '../../lib/auth';
+import { isErpAdmin, hasFinance, assertAppUser } from '../../lib/auth';
 import { parse, reqStr, optStr, optNum, optDate, optId, reqInt, time, defined } from '../../lib/validate';
 import { intId, sendCsv } from '../../lib/http';
 import { dateOnly, localDate, iso } from '../../lib/dates';
@@ -19,7 +19,9 @@ const body = z.object({
 });
 const method = (t: string) => (t === 'ONLINE' ? 'Zoom' : 'Overseas Drive'); // existing vocabulary of the Next.js app
 const include = { client: { select: { id: true, name: true } }, order: { select: { id: true, code: true, trade: true, qty: true } }, entries: { include: { candidate: { select: { id: true, code: true, name: true, status: true, passport: true } } } } };
-const strip = (i: any, fin: boolean) => { if (!fin) { delete i.travelCost; delete i.otherExpenses; } return i; };
+/** Money columns of an interview (travel cost / other expenses) are for finance users only. */
+export const INTERVIEW_MONEY_FIELDS = ['travelCost', 'otherExpenses'] as const;
+export const strip = (i: any, fin: boolean) => { if (!fin && i) for (const k of INTERVIEW_MONEY_FIELDS) delete i[k]; return i; };
 
 r.get('/', async (req, res) => {
   const q = parse(z.object({ type: optStr(10), orderId: optId(), from: optDate(), to: optDate() }), req.query);
@@ -36,11 +38,12 @@ r.post('/', async (req, res) => {
   if (x.type === 'ONLINE' && !x.platform) throw badRequest('Enter the online platform', { platform: 'Required for online interviews' });
   if (x.type === 'DIRECT' && !x.city) throw badRequest('Enter the interview city', { city: 'Required for direct interviews' });
   if (!hasFinance(req.user)) { delete (x as any).travelCost; delete (x as any).otherExpenses; }
+  if (x.assignedToId) await assertAppUser(x.assignedToId, 'ERP');
   const { orderId: _o, date, travelFrom, travelTo, ...rest } = x;
   const i = await prisma.interview.create({ data: { ...(defined(rest) as any), workspace: req.ws, clientId: order.clientId, orderId: order.id, method: method(x.type), country: order.country, date: dateOnly(date), travelFrom: dateOnly(travelFrom), travelTo: dateOnly(travelTo), status: x.status ?? 'Scheduled' } });
   await audit(req, 'INTERVIEW_CREATED', 'interviews', i.id, `${x.type === 'ONLINE' ? 'Online' : 'Direct'} interview for ${order.code} on ${date || 'TBC'}`, { code: order.code });
   emitApp('ERP', 'interview:changed', { id: i.id });
-  res.status(201).json(i);
+  res.status(201).json(strip(i, hasFinance(req.user)));
 });
 async function load(req: any, id: number) {
   const i = await prisma.interview.findFirst({ where: { id, workspace: req.ws }, include });
@@ -52,12 +55,13 @@ r.put('/:id', async (req, res) => {
   const i = await load(req, intId(req.params.id));
   const x = parse(body.partial(), req.body);
   if (!hasFinance(req.user)) { delete (x as any).travelCost; delete (x as any).otherExpenses; }
+  if (x.assignedToId && x.assignedToId !== i.assignedToId) await assertAppUser(x.assignedToId, 'ERP');
   const { orderId: _o, date, travelFrom, travelTo, ...rest } = x;
   const data: any = defined({ ...rest, method: x.type ? method(x.type) : undefined, date: date === undefined ? undefined : dateOnly(date), travelFrom: travelFrom === undefined ? undefined : dateOnly(travelFrom), travelTo: travelTo === undefined ? undefined : dateOnly(travelTo) });
   const u = await prisma.interview.update({ where: { id: i.id }, data });
   await audit(req, 'INTERVIEW_UPDATED', 'interviews', i.id, `Interview #${i.id} updated`);
   emitApp('ERP', 'interview:changed', { id: i.id });
-  res.json(u);
+  res.json(strip(u, hasFinance(req.user)));
 });
 r.delete('/:id', async (req, res) => {
   if (!isErpAdmin(req.user)) throw forbidden('Only an administrator can delete interviews');
@@ -71,8 +75,9 @@ r.delete('/:id', async (req, res) => {
 r.post('/:id/candidates', async (req, res) => {
   const i = await load(req, intId(req.params.id));
   const x = parse(z.object({ candidateIds: z.array(z.coerce.number().int().min(1)).min(1).max(500) }), req.body);
-  const cands = await prisma.candidate.findMany({ where: { id: { in: x.candidateIds }, workspace: req.ws, orderId: i.orderId ?? undefined } });
-  if (cands.length !== new Set(x.candidateIds).size) throw badRequest('All candidates must belong to the interview’s order');
+  // Always the interview's company; and its order when the interview has one.
+  const cands = await prisma.candidate.findMany({ where: { id: { in: x.candidateIds }, workspace: req.ws, clientId: i.clientId, ...(i.orderId ? { orderId: i.orderId } : {}) } });
+  if (cands.length !== new Set(x.candidateIds).size) throw badRequest(i.orderId ? 'All candidates must belong to the interview’s order' : 'All candidates must belong to the interview’s company');
   await prisma.$transaction(async (tx) => {
     for (const c of cands) {
       await tx.interviewEntry.upsert({ where: { interviewId_candidateId: { interviewId: i.id, candidateId: c.id } }, create: { workspace: req.ws, interviewId: i.id, candidateId: c.id }, update: {} });

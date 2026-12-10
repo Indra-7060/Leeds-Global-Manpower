@@ -7,6 +7,7 @@ import { OrderForm } from './Orders';
 import { CandidateForm } from './Candidates';
 import { SubmitCvs } from './Submissions';
 import { InterviewForm } from './Interviews';
+import { DemandLetterSection } from '../components/DemandLetterSection';
 
 export default function OrderDetail() {
   const { id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { can } = useAuth();
@@ -51,6 +52,7 @@ export default function OrderDetail() {
         <Section title="CV submissions">{x.submissions.length ? <ul className="divide-y divide-line text-sm">{x.submissions.map((s2) => <li key={s2.id} className="flex justify-between py-2"><span><b>{s2.code}</b> · {fmtDate(s2.submittedAt)} · {s2._count.items} CV(s)</span><Badge>{s2.status}</Badge></li>)}</ul> : <p className="text-sm text-muted">None yet</p>}<Link to={`/submissions?orderId=${x.id}`} className="mt-2 inline-block text-sm font-semibold text-primary">Open submissions →</Link></Section>
         <Section title="Interviews">{x.interviewsV2.length ? <ul className="divide-y divide-line text-sm">{x.interviewsV2.map((i) => <li key={i.id}><Link className="flex justify-between py-2" to={`/interviews/${i.id}`}><span>{fmtDate(i.date)} · {i.type === 'ONLINE' ? `Online ${i.platform}` : `Direct ${i.city}`}</span><Badge>{i.status}</Badge></Link></li>)}</ul> : <p className="text-sm text-muted">None scheduled</p>}</Section>
       </div>
+      <DemandLetterSection company={{ id: x.client.id, label: x.client.name }} order={{ id: x.id, code: x.code, trade: x.trade }} canAdd={!x.client.archivedAt} />
       {fin && x.agencyOrders && <Section title="Agency orders" className="mt-4">{x.agencyOrders.length ? <ul className="divide-y divide-line text-sm">{x.agencyOrders.map((a) => <li key={a.id}><Link className="flex justify-between py-2" to={`/agency-orders/${a.id}`}><span><b>{a.code}</b> · {a.agency.name} · {a.quantity} × {money(a.feePerHead)}</span><AoBadge status={a.status} /></Link></li>)}</ul> : <p className="text-sm text-muted">No agency order. <Link className="font-semibold text-primary" to={`/agency-orders?new=${x.id}`}>Create one →</Link></p>}</Section>}
       {modal === 'edit' && <OrderForm order={x} onClose={() => setModal(null)} onSaved={() => { setModal(null); o.reload(); toast('Order saved'); }} />}
       {modal === 'candidate' && <CandidateForm order={x} onClose={() => setModal(null)} onSaved={(c) => { setModal(null); toast(`Candidate ${c.code} added`); o.reload(); }} />}

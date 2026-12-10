@@ -11,6 +11,14 @@ import interviews from './interviews';
 import candidates, { documents } from './candidates';
 import finance from './finance';
 import dashboard from './dashboard';
+import domestic from './domestic';
+import corporate from './corporate';
+import contracts from './contracts';
+import warranty from './warranty';
+import demandLetters from './demandLetters';
+import tickets from './tickets';
+import tasks from './tasks';
+import serviceFees from './serviceFees';
 
 /** /api/erp — Recruitment ERP website (modules in the client's workflow order). */
 const r = Router();
@@ -28,4 +36,13 @@ r.use('/interviews', interviews);  // 5: online / direct interviews
 r.use('/finance', finance);        // 6: agency orders, payments, monthly cost
 r.use('/candidates', candidates);  // 7: candidates, nine-step tracker, documents
 r.use('/documents', documents);
+// V4 modules
+r.use('/domestic', domestic);
+r.use('/corporate', corporate);
+r.use('/contracts', contracts);
+r.use('/warranty', warranty);
+r.use('/demand-letters', demandLetters);
+r.use('/tickets', tickets);
+r.use('/tasks', tasks);
+r.use('/service-fees', serviceFees);
 export default r;

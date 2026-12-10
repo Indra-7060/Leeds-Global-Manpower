@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router';
 import { Card, CardBody, ErrorBox, Loading, PageHeader, Stat, fmtDate, since, useAuth, useLoad, useRealtime } from '@lgm/shared';
 import { api } from '../api';
 import { money } from '../components/common';
+import { ModulesOverview } from '../components/ModulesOverview';
 
 export default function Dashboard() {
   const { user } = useAuth(); const nav = useNavigate();
@@ -40,6 +41,7 @@ export default function Dashboard() {
               {x.finance && <div className="mt-4 rounded-xl bg-surface-2 p-3 text-sm"><b>{x.finance.month}</b> · paid out {money(x.finance.outgoing)} · received {money(x.finance.incoming)} <Link to="/monthly" className="ml-1 font-semibold text-primary">Tracker →</Link></div>}
             </CardBody></Card>
           </div>
+          <ModulesOverview />
           <Card><CardBody>
             <h2 className="mb-2 font-bold">Recent activity</h2>
             <ul className="divide-y divide-line text-sm">{x.recent.map((a) => <li key={a.id} className="flex justify-between gap-3 py-2"><span className="min-w-0">{a.text}{a.user && <span className="text-muted"> · {a.user.name}</span>}{a.app && <span className="ml-1 rounded bg-surface-2 px-1 text-[10px] text-muted">{a.app}</span>}</span><span className="shrink-0 text-xs text-muted">{since(a.at)}</span></li>)}</ul>

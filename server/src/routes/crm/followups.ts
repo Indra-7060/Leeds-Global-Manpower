@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { assertActiveCompany } from '../../services/archive';
 import { z } from 'zod';
 import { prisma } from '../../db';
-import { isCrmAdmin } from '../../lib/auth';
+import { isCrmAdmin, assertAppUser } from '../../lib/auth';
 import { FOLLOW_KEYS, FOLLOW_TYPES } from '../../lib/constants';
 import { parse, optStr, optId, reqStr } from '../../lib/validate';
 import { intId, sendCsv } from '../../lib/http';
@@ -60,7 +60,8 @@ r.post('/', async (req, res) => {
   const fc = await prisma.client.findFirst({ where: { id: x.clientId, workspace: req.ws } });
   if (!fc) throw notFound('Company not found');
   assertActiveCompany(fc);
-  const f = await prisma.followUp.create({ data: { workspace: req.ws, clientId: x.clientId, assignedToId: isCrmAdmin(req.user) && x.assignedToId ? x.assignedToId : req.user.id, createdById: req.user.id, scheduleType: x.type, dueAt: dueFor(x.type, x.dueAt), note: x.note ?? '' }, include });
+  const assignedToId = isCrmAdmin(req.user) && x.assignedToId ? (await assertAppUser(x.assignedToId, 'CRM')).id : req.user.id;
+  const f = await prisma.followUp.create({ data: { workspace: req.ws, clientId: x.clientId, assignedToId, createdById: req.user.id, scheduleType: x.type, dueAt: dueFor(x.type, x.dueAt), note: x.note ?? '' }, include });
   await audit(req, 'FOLLOW_UP_CREATED', 'followups', f.id, `Follow-up for ${f.client.name}: ${followLabel(f.scheduleType)}`, { client: f.client.name });
   emitApp('CRM', 'followup:changed', {});
   res.status(201).json(f);
