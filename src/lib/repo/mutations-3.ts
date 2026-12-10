@@ -4,8 +4,9 @@ import { prisma } from '@/lib/db';
 import { C, can, type RoleId } from '@/lib/config';
 import { validateInput } from '@/lib/forms';
 import { canonicalCountry, looksLikeSecret } from '@/lib/domain/rules';
+import { financeLock, OPEN_ALLOCATION_STATUSES } from '@/lib/domain/finance-guards';
 import { norm } from '@/lib/util';
-import { d, fail, findClient, log, type Actor, type Result } from './mutations';
+import { d, fail, findClient, log, type Actor, type Result, type Tx } from './mutations';
 import { clearWorkspaceData, seedDemoWorkspace } from './seed';
 
 const NO_FINANCE = 'Finance is restricted to the Managing Director and Admin Manager.';
@@ -13,6 +14,14 @@ const NO_CLIENT = 'Client not found — add it under Client CRM first.';
 
 // ───────────── finance (permission is checked HERE, not only in the UI) ─────────────
 export interface ImportMeta { file: string; row: number; key: string }
+
+/** Locks the entry row for this transaction and returns why it may not be changed (null = editable). */
+async function financeLockOf(tx: Tx, id: number, workspace: string) {
+  await tx.$queryRaw`SELECT id FROM finance_entries WHERE id = ${id} FOR UPDATE`;
+  const f = await tx.financeEntry.findFirst({ where: { id, workspace }, include: { agencyOrder: { select: { code: true } }, _count: { select: { allocations: { where: { status: { in: [...OPEN_ALLOCATION_STATUSES] } } } } } } });
+  if (!f) return { f: null, lock: null };
+  return { f, lock: financeLock({ status: f.status, cancelReason: f.cancelReason, agencyOrderId: f.agencyOrderId, agencyOrderCode: f.agencyOrder?.code, openAllocations: f._count.allocations }) };
+}
 
 export async function saveFinance(a: Actor, input: Record<string, unknown>, id?: number, meta?: ImportMeta): Promise<Result> {
   if (!can(a.role, 'finance.view')) return fail({ _: NO_FINANCE });
@@ -22,7 +31,9 @@ export async function saveFinance(a: Actor, input: Record<string, unknown>, id?:
     orderRef: clean.order, category: clean.category, amount: clean.amount as number, ref: clean.ref, note: clean.note };
   return prisma.$transaction(async tx => {
     if (id) {
-      if (!(await tx.financeEntry.findFirst({ where: { id, workspace: a.workspace } }))) return fail({ _: 'Transaction not found.' });
+      const { f, lock } = await financeLockOf(tx, id, a.workspace);
+      if (!f) return fail({ _: 'Transaction not found.' });
+      if (lock) return fail({ _: lock.message });
       await tx.financeEntry.update({ where: { id }, data });
       await log(tx, a, 'finance', '', clean.client, `Transaction ${clean.date} ${clean.party} updated`);
     } else {
@@ -36,8 +47,9 @@ export async function saveFinance(a: Actor, input: Record<string, unknown>, id?:
 export async function deleteFinance(a: Actor, id: number): Promise<Result> {
   if (!can(a.role, 'finance.view')) return fail({ _: NO_FINANCE });
   return prisma.$transaction(async tx => {
-    const f = await tx.financeEntry.findFirst({ where: { id, workspace: a.workspace } });
+    const { f, lock } = await financeLockOf(tx, id, a.workspace);
     if (!f) return fail({ _: 'Transaction not found.' });
+    if (lock) return fail({ _: lock.message });
     await tx.financeEntry.delete({ where: { id } });
     await log(tx, a, 'finance', '', f.client, `Transaction ${f.party} ${f.amount} deleted`);
     return { ok: true } as Result;

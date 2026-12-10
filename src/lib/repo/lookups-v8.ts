@@ -18,7 +18,7 @@ export async function v8Lookups(ws: Workspace, role: RoleId): Promise<Lookups> {
     fin ? prisma.placementFee.findMany({ where, include: { placement: true }, orderBy: { id: 'asc' } }) : [],
     fin ? prisma.serviceFeeTerm.findMany({ where, include: { client: true }, orderBy: { id: 'asc' } }) : [],
     fin ? prisma.serviceFeeInvoice.findMany({ where, include: { term: { include: { client: true } } }, orderBy: { code: 'asc' } }) : [],
-    fin ? prisma.financeEntry.findMany({ where: { ...where, category: C.v8.allocationCategory, direction: 'Incoming' }, include: { allocations: true }, orderBy: { date: 'desc' } }) : [],
+    fin ? prisma.financeEntry.findMany({ where: { ...where, category: C.v8.allocationCategory, direction: 'Incoming', status: { not: 'CANCELLED' } }, include: { allocations: true }, orderBy: { date: 'desc' } }) : [], // allocation picker: cancelled deposits are not offered
     prisma.order.findMany({ where, include: { client: true }, orderBy: { code: 'asc' } }),
     prisma.candidate.findMany({ where, select: { id: true, code: true, name: true, client: { select: { name: true } } }, orderBy: { code: 'asc' } }),
     prisma.interview.findMany({ where, include: { client: true }, orderBy: { id: 'asc' } }),

@@ -29,10 +29,11 @@ export function RefundDecision({ id, code }: { id: number; code: string }) {
   );
 }
 
-export function AllocationDecision({ id }: { id: number }) {
+/** approve=false (cancelled deposit): only Reject is offered; the server refuses an approval anyway. */
+export function AllocationDecision({ id, approve = true }: { id: number; approve?: boolean }) {
   const [pending, start] = useTransition(); const toast = useToast();
   const run = (d: 'Approved' | 'Rejected') => start(async () => { const r = await decideAllocationAction(id, d); toast(r.ok ? (r.message ?? 'Done') : (r.errors?._ ?? 'Not allowed'), r.ok ? 'ok' : 'err'); });
-  return <><button className="btn small" type="button" disabled={pending} onClick={() => run('Approved')}>Approve</button><button className="btn danger small" type="button" disabled={pending} onClick={() => run('Rejected')}>Reject</button></>;
+  return <>{approve && <button className="btn small" type="button" disabled={pending} onClick={() => run('Approved')}>Approve</button>}<button className="btn danger small" type="button" disabled={pending} onClick={() => run('Rejected')}>Reject</button></>;
 }
 
 export function TaskToggle({ id, done }: { id: number; done: boolean }) {

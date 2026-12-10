@@ -4,6 +4,7 @@ import { C, can } from '@/lib/config';
 import { validateInput } from '@/lib/forms';
 import { canonicalCountry } from '@/lib/domain/rules';
 import * as V from '@/lib/domain/v8';
+import { isCancelledEntry } from '@/lib/domain/finance-guards';
 
 import { d, fail, findClient, log, nextNumber, type Actor, type Result, type Tx } from './mutations';
 
@@ -235,8 +236,10 @@ export async function saveFundAllocation(a: Actor, input: Record<string, unknown
   const { errors, clean } = bad('fundAllocations', input, false); if (Object.keys(errors).length) return fail(errors);
   if (!clean.order_id && !clean.candidate_id) return fail({ order_id: 'Choose the order (or candidate) this money is for.' });
   return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM finance_entries WHERE id = ${idOf(clean.finance_entry_id)} FOR UPDATE`; // one proposal at a time per deposit
     const e = await tx.financeEntry.findFirst({ where: { id: idOf(clean.finance_entry_id), workspace: a.workspace } });
     if (!e || e.category !== C.v8.allocationCategory || e.direction !== 'Incoming') return fail({ finance_entry_id: 'Choose an incoming “Agency advance” deposit.' });
+    if (isCancelledEntry(e)) return fail({ finance_entry_id: 'This deposit is cancelled and cannot be allocated.' });
     const prior = await tx.financeAllocation.findMany({ where: { financeEntryId: e.id, status: { in: ['Proposed', 'Approved'] } } });
     const u = V.unallocated(money(e.amount), prior.map(p => ({ status: 'Approved', amount: money(p.amount) }))); // proposals also reserve their amount
     if (money(clean.amount) > u.unallocated + 0.001) return fail({ amount: `Only QAR ${u.unallocated} of this deposit is still free to allocate.` });
@@ -255,6 +258,7 @@ export async function decideAllocation(a: Actor, id: number, decision: 'Approved
   return prisma.$transaction(async tx => {
     const x = await tx.financeAllocation.findFirst({ where: { id, workspace: a.workspace }, include: { entry: true, order: true } }); if (!x) return fail({ _: 'Allocation not found.' });
     if (x.status !== 'Proposed') return fail({ _: `Already ${x.status.toLowerCase()}.` });
+    if (decision === 'Approved' && isCancelledEntry(x.entry)) return fail({ _: 'The deposit for this allocation is cancelled, so it cannot be approved. Reject the proposal instead.' });
     await tx.financeAllocation.update({ where: { id }, data: { status: decision, decidedById: a.userId, decidedAt: new Date() } });
     await log(tx, a, 'finance', x.order?.code ?? '', x.entry.client, `Allocation of QAR ${x.amount} (${x.entry.party}) ${decision.toLowerCase()} by the Managing Director`);
     return { ok: true } as Result;

@@ -118,6 +118,58 @@ async function main() {
   check('Nitija and staff cannot approve; allocation stays Proposed', no(await R.decideAllocation(ni, al.id, 'Approved')) && no(await R.decideAllocation(staff, al.id, 'Approved')) && (await prisma.financeAllocation.findUnique({ where: { id: al.id } }))!.status === 'Proposed');
   check('MD approves (and it cannot be deleted afterwards)', (await R.decideAllocation(md, al.id, 'Approved')).ok && no(await R.deleteV8(md, 'fundAllocations', al.id)));
 
+  // ───────── 5b. Finance record protections (cancelled / ERP agency payment / allocated deposit) ─────────
+  console.log('\n— finance record protections —');
+  const reason = (r: { ok: boolean; errors?: Record<string, string> }) => Object.values(r.errors ?? {}).join(' ');
+  const finRow = (party: string) => prisma.financeEntry.findFirst({ where: { workspace: ws, party } });
+  const base = { date: '2026-11-06', division: 'labour', account: 'Cash', client: clientA.name, country: 'Nepal' };
+  // deposit with an APPROVED allocation (dep above)
+  const depEdit = await R3.saveFinance(md, { ...base, direction: 'Incoming', party: 'TEST Agency Deposit', category: 'Agency advance', amount: '9000' }, dep.id);
+  const depDel = await R3.deleteFinance(md, dep.id);
+  check('deposit with an approved allocation: edit and delete refused (server)', no(depEdit) && /allocation/.test(reason(depEdit)) && no(depDel) && Number((await finRow('TEST Agency Deposit'))!.amount) === 10000, reason(depEdit) + ' | ' + reason(depDel));
+  // deposit with only a PROPOSED allocation is locked too, and editable again once the proposal is rejected
+  await R3.saveFinance(md, { ...base, direction: 'Incoming', party: 'TEST Deposit Two', category: 'Agency advance', amount: '3000' });
+  const dep2 = (await finRow('TEST Deposit Two'))!;
+  check('proposal on a second deposit', (await R.saveFundAllocation(md, { finance_entry_id: String(dep2.id), order_id: String(ord.id), amount: '1000' })).ok);
+  const al2 = (await prisma.financeAllocation.findFirst({ where: { financeEntryId: dep2.id } }))!;
+  const dep2Edit = await R3.saveFinance(md, { ...base, direction: 'Incoming', party: 'TEST Deposit Two', category: 'Agency advance', amount: '3500' }, dep2.id);
+  check('deposit with a proposed allocation: edit and delete refused', no(dep2Edit) && no(await R3.deleteFinance(md, dep2.id)) && Number((await finRow('TEST Deposit Two'))!.amount) === 3000, reason(dep2Edit));
+  check('after the MD rejects the proposal the deposit can be edited again', (await R.decideAllocation(md, al2.id, 'Rejected')).ok && (await R3.saveFinance(md, { ...base, direction: 'Incoming', party: 'TEST Deposit Two', category: 'Agency advance', amount: '3500' }, dep2.id)).ok && Number((await finRow('TEST Deposit Two'))!.amount) === 3500);
+  // cancelled deposit (cancelled in the ERP, simulated directly) with a proposal made before the cancellation
+  await R3.saveFinance(md, { ...base, direction: 'Incoming', party: 'TEST Cancelled Deposit', category: 'Agency advance', amount: '2000' });
+  const dep3 = (await finRow('TEST Cancelled Deposit'))!;
+  const al3 = await prisma.financeAllocation.create({ data: { workspace: ws, financeEntryId: dep3.id, orderId: ord.id, amount: 500, note: 'TEST before cancel', proposedById: mdU.id } });
+  await prisma.financeEntry.update({ where: { id: dep3.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelledById: mdU.id, cancelReason: 'TEST duplicate deposit' } });
+  const al3New = await R.saveFundAllocation(md, { finance_entry_id: String(dep3.id), order_id: String(ord.id), amount: '100' });
+  check('a cancelled deposit cannot get a new allocation proposal', no(al3New) && /cancelled/.test(reason(al3New)) && (await prisma.financeAllocation.count({ where: { financeEntryId: dep3.id } })) === 1, reason(al3New));
+  const al3Ok = await R.decideAllocation(md, al3.id, 'Approved');
+  check('a proposal on a cancelled deposit cannot be approved (stays Proposed)', no(al3Ok) && /cancelled/.test(reason(al3Ok)) && (await prisma.financeAllocation.findUnique({ where: { id: al3.id } }))!.status === 'Proposed', reason(al3Ok));
+  check('…but it can still be rejected', (await R.decideAllocation(md, al3.id, 'Rejected')).ok);
+  const dep3Edit = await R3.saveFinance(md, { ...base, direction: 'Incoming', party: 'TEST Cancelled Deposit', category: 'Agency advance', amount: '2500' }, dep3.id);
+  check('cancelled deposit: edit and delete refused, row kept with its reason', no(dep3Edit) && /cancelled/.test(reason(dep3Edit)) && no(await R3.deleteFinance(md, dep3.id)) && (await finRow('TEST Cancelled Deposit'))?.cancelReason === 'TEST duplicate deposit' && Number((await finRow('TEST Cancelled Deposit'))!.amount) === 2000, reason(dep3Edit));
+  const { v8Lookups } = await import('../src/lib/repo/lookups-v8');
+  const pick = ((await v8Lookups(ws, 'md')) as Record<string, { value: string }[]>).deposits.map(x => String(x.value));
+  check('allocation picker offers open deposits but not the cancelled one', pick.includes(String(dep2.id)) && !pick.includes(String(dep3.id)), J(pick));
+  // cancelled ordinary expense
+  await R3.saveFinance(md, { ...base, direction: 'Outgoing', party: 'TEST Cancelled Expense', category: 'Office expense', amount: '120' });
+  const ex = (await finRow('TEST Cancelled Expense'))!;
+  await prisma.financeEntry.update({ where: { id: ex.id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelledById: mdU.id, cancelReason: 'TEST wrong amount' } });
+  const exEdit = await R3.saveFinance(ni, { ...base, direction: 'Outgoing', party: 'TEST Cancelled Expense', category: 'Office expense', amount: '1' }, ex.id);
+  check('cancelled expense: edit (Nitija) and delete (MD) refused, amount unchanged', no(exEdit) && no(await R3.deleteFinance(md, ex.id)) && Number((await finRow('TEST Cancelled Expense'))!.amount) === 120 && (await finRow('TEST Cancelled Expense'))!.status === 'CANCELLED', reason(exEdit));
+  // payment linked to an ERP agency order
+  const tAg = await prisma.agency.create({ data: { workspace: ws, name: 'TEST Agency Ltd', nameKey: 'test agency ltd', country: 'Nepal' } });
+  const tAo = await prisma.agencyOrder.create({ data: { workspace: ws, code: 'AO-T901', agencyId: tAg.id, quantity: 2, feePerHead: 500, status: 'PARTLY_PAID' } });
+  const ap = await prisma.financeEntry.create({ data: { workspace: ws, date: new Date('2026-11-06'), division: 'labour', direction: 'Outgoing', account: 'Cash', party: 'TEST Agency Ltd', category: 'Agency payment', amount: 400, note: 'Agency order AO-T901', agencyOrderId: tAo.id } });
+  const apEdit = await R3.saveFinance(md, { ...base, direction: 'Outgoing', party: 'TEST Agency Ltd', category: 'Agency payment', amount: '1' }, ap.id);
+  const apDel = await R3.deleteFinance(md, ap.id);
+  check('ERP agency-order payment: edit and delete refused with a pointer to the ERP', no(apEdit) && /AO-T901/.test(reason(apEdit)) && /Recruitment ERP/.test(reason(apEdit)) && no(apDel) && Number((await prisma.financeEntry.findUnique({ where: { id: ap.id } }))!.amount) === 400, reason(apEdit) + ' | ' + reason(apDel));
+  // ordinary entries are unaffected (existing behaviour kept)
+  await R3.saveFinance(md, { ...base, direction: 'Outgoing', party: 'TEST Plain Expense', category: 'Office expense', amount: '50' });
+  const plain = (await finRow('TEST Plain Expense'))!;
+  check('an ordinary open entry can still be edited and deleted as before', (await R3.saveFinance(md, { ...base, direction: 'Outgoing', party: 'TEST Plain Expense', category: 'Office expense', amount: '55' }, plain.id)).ok && (await R3.deleteFinance(md, plain.id)).ok && !(await finRow('TEST Plain Expense')));
+  check('staff still cannot touch finance (permission check first)', no(await R3.saveFinance(staff, { ...base, direction: 'Outgoing', party: 'TEST Cancelled Expense', category: 'Office expense', amount: '1' }, ex.id)) && no(await R3.deleteFinance(staff, ap.id)));
+  await prisma.financeEntry.delete({ where: { id: ap.id } }); await prisma.agencyOrder.delete({ where: { id: tAo.id } }); await prisma.agency.delete({ where: { id: tAg.id } }); // test-only cleanup (demo is reset below)
+
   // ───────── 6. Contract library ─────────
   console.log('\n— contracts —');
   check('a Domestic contract cannot be filed under a company', no(await R.saveContract(md, { division: 'domestic', client: clientA.name, case_id: sid, title: 'x', agreement_type: 'Sponsor agreement' })));

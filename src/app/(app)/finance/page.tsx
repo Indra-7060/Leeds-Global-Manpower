@@ -9,6 +9,7 @@ import { Badge, Cards, Heading, Metric, Muted, Notice, Panel, Table } from '@/co
 import { prisma } from '@/lib/db';
 import { can } from '@/lib/config';
 import * as V from '@/lib/domain/v8';
+import { financeLock, isCancelledEntry, OPEN_ALLOCATION_STATUSES, type FinanceLock } from '@/lib/domain/finance-guards';
 import { v8Lookups } from '@/lib/repo/lookups-v8';
 import { AllocationDecision } from '@/components/V8Controls';
 import DataTable, { type TableRow } from '@/components/DataTable';
@@ -29,11 +30,21 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const canApprove = can(user.role, 'allocation.approve');
   const unalloc = deposits.reduce((a, e) => a + V.unallocated(Number(e.amount), e.allocations.map(x => ({ status: x.status, amount: Number(x.amount) }))).unallocated, 0);
   const today = new Date().toISOString().slice(0, 10), defDiv = div === 'all' ? 'labour' : div;
-  const rows: TableRow[] = s.finance.filter(f => div === 'all' || f.division === div).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).map(f => ({
-    key: String(f.id), search: `${f.date} ${f.party} ${f.client} ${f.country} ${f.category} ${f.ref} ${f.order}`, filters: { category: f.category, account: f.account, direction: f.direction },
-    cells: [f.date, f.party, [f.client, f.country].filter(Boolean).join(' / '), f.category, f.account, f.direction === 'Incoming' ? money(f.amount) : '—', f.direction === 'Outgoing' ? money(f.amount) : '—'],
-    actions: <><EntityForm entity="finance" id={f.id} label="Edit" cls="secondary small" values={f} lookups={lookups} /><DeleteButton entity="finance" id={f.id} what={`${f.date} ${f.party}`} /></>,
-  }));
+  // Read-only state per entry (cancelled / ERP agency payment / allocated deposit). Same rule the server mutations enforce.
+  const locks = new Map<number, { lock: FinanceLock | null; reason: string }>((await prisma.financeEntry.findMany({ where: { workspace: ws }, select: { id: true, status: true, cancelReason: true, agencyOrderId: true, agencyOrder: { select: { code: true } }, _count: { select: { allocations: { where: { status: { in: [...OPEN_ALLOCATION_STATUSES] } } } } } } }))
+    .map(e => [e.id, { reason: e.cancelReason ?? '', lock: financeLock({ status: e.status, cancelReason: e.cancelReason, agencyOrderId: e.agencyOrderId, agencyOrderCode: e.agencyOrder?.code, openAllocations: e._count.allocations }) }]));
+  const rows: TableRow[] = s.finance.filter(f => div === 'all' || f.division === div).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).map(f => {
+    const lock = locks.get(f.id)?.lock ?? null, reason = locks.get(f.id)?.reason ?? '', cancelled = lock?.kind === 'cancelled';
+    const amt = (v: number) => cancelled ? <s key="a" title="Cancelled entry">{money(v)}</s> : money(v);
+    return {
+      key: String(f.id), search: `${f.date} ${f.party} ${f.client} ${f.country} ${f.category} ${f.ref} ${f.order}${cancelled ? ' cancelled' : ''}`, filters: { category: f.category, account: f.account, direction: f.direction, state: lock ? lock.label.startsWith('Agency order') ? 'Agency order (ERP)' : lock.label : 'Open' },
+      cells: [f.date, f.party, [f.client, f.country].filter(Boolean).join(' / '),
+        lock ? <span key="c" title={lock.message}>{f.category} <Badge text={lock.label} />{cancelled && reason && <span className="muted" style={{ display: 'block' }}>Reason: {reason}</span>}</span> : f.category,
+        f.account, f.direction === 'Incoming' ? amt(f.amount) : '—', f.direction === 'Outgoing' ? amt(f.amount) : '—'],
+      actions: lock ? <span className="muted" title={lock.message}>{lock.kind === 'agency' ? 'Managed in ERP' : 'Read-only'}</span>
+        : <><EntityForm entity="finance" id={f.id} label="Edit" cls="secondary small" values={f} lookups={lookups} /><DeleteButton entity="finance" id={f.id} what={`${f.date} ${f.party}`} /></>,
+    };
+  });
   return (
     <>
       <Heading title="Private Accounts & Finance" desc="Two separate divisions • daily receipts and payments • client costing • partner settlements" />
@@ -44,14 +55,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         actions={<><EntityForm entity="finance" label={ws === 'demo' ? '+ Save Sample Transaction' : '+ Record Transaction'} values={{ date: today, division: defDiv, account: C.financeDefaultAccount[defDiv] }} lookups={lookups} />
           <DownloadButton url={`/api/export?report=${encodeURIComponent('Private Finance')}&division=${div}`} label="Export Excel" /><ClearFinanceButton count={s.finance.length} demo={ws === 'demo'} /></>}>
         <DataTable columns={['Date', 'Agency / Customer', 'Client / Country', 'Category', 'Account', 'Incoming', 'Outgoing']} rows={rows}
-          filters={[{ key: 'category', label: 'Categories', values: [...C.financeCategories] }, { key: 'account', label: 'Accounts', values: [...C.financeAccounts] }, { key: 'direction', label: 'Directions', values: ['Incoming', 'Outgoing'] }]}
+          filters={[{ key: 'category', label: 'Categories', values: [...C.financeCategories] }, { key: 'account', label: 'Accounts', values: [...C.financeAccounts] }, { key: 'direction', label: 'Directions', values: ['Incoming', 'Outgoing'] }, { key: 'state', label: 'Record states', values: ['Open', 'Cancelled', 'Agency order (ERP)', 'Allocated'] }]}
           empty="No transactions yet. Record one or import a finance sheet." />
       </Panel>
       <Panel title="Agency Deposits & Allocations" actions={<EntityForm entity="fundAllocations" label="+ Propose Allocation" lookups={lookups} />}>
         <p className="muted" style={{ marginTop: 0 }}>Agency deposits stay <b>unallocated</b> until the Managing Director approves an explicit allocation. Nothing is allocated automatically. Unallocated now: <b>{money(unalloc)}</b>.</p>
         <Table head={['Date', 'Agency', 'Client / country', 'Deposit', 'Allocated (approved)', 'Unallocated', 'Allocations']}
-          rows={deposits.map(e => { const u = V.unallocated(Number(e.amount), e.allocations.map(x => ({ status: x.status, amount: Number(x.amount) }))); return [e.date.toISOString().slice(0, 10), e.party, [e.client, e.country].filter(Boolean).join(' / ') || '—', money(Number(e.amount)), money(u.allocated), <b key="u">{money(u.unallocated)}</b>,
-            e.allocations.length ? <div key="a">{e.allocations.map(a => <div key={a.id} className="row" style={{ gap: 8, margin: '3px 0' }}><span>{money(Number(a.amount))} → {a.order?.code ?? a.candidate?.code ?? '—'}</span><Badge text={a.status} />{a.status === 'Proposed' && canApprove && <AllocationDecision id={a.id} />}{a.status === 'Proposed' && <DeleteButton entity="fundAllocations" id={a.id} what="This proposal" />}</div>)}</div> : <span key="n" className="muted">none</span>]; })}
+          rows={deposits.map(e => { const u = V.unallocated(Number(e.amount), e.allocations.map(x => ({ status: x.status, amount: Number(x.amount) }))); const dead = isCancelledEntry(e); return [e.date.toISOString().slice(0, 10), dead ? <span key="p" title={e.cancelReason ? `Cancelled: ${e.cancelReason}` : 'Cancelled deposit'}>{e.party} <Badge text="Cancelled" /></span> : e.party, [e.client, e.country].filter(Boolean).join(' / ') || '—', money(Number(e.amount)), money(u.allocated), <b key="u">{money(u.unallocated)}</b>,
+            e.allocations.length ? <div key="a">{e.allocations.map(a => <div key={a.id} className="row" style={{ gap: 8, margin: '3px 0' }}><span>{money(Number(a.amount))} → {a.order?.code ?? a.candidate?.code ?? '—'}</span><Badge text={a.status} />{a.status === 'Proposed' && canApprove && <AllocationDecision id={a.id} approve={!dead} />}{a.status === 'Proposed' && <DeleteButton entity="fundAllocations" id={a.id} what="This proposal" />}</div>)}</div> : <span key="n" className="muted">none</span>]; })}
           empty="No incoming “Agency advance” deposits recorded." />
         {!canApprove && <Muted>Only the Managing Director can approve an allocation.</Muted>}
       </Panel>
