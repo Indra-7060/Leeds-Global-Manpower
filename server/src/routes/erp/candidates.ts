@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db';
-import { isErpAdmin } from '../../lib/auth';
+import { isErpAdmin, hasFinance } from '../../lib/auth';
 import { PROCESS_STEPS, STEP_STATUSES, CANDIDATE_DOC_CATEGORIES, REQUIRED_DOCS } from '../../lib/constants';
 import { parse, reqStr, optStr, optEmail, optDate, nullDate, optId, reqInt, defined } from '../../lib/validate';
 import { intId, paging, paged, sendCsv } from '../../lib/http';
@@ -9,7 +9,8 @@ import { dateOnly, localDate, iso, today, addDaysStr } from '../../lib/dates';
 import { notFound, forbidden, badRequest, conflict } from '../../lib/errors';
 import { C } from '../../../../src/lib/config';
 import { canonicalCountry, candidateKey } from '../../../../src/lib/domain/rules';
-import { upload, saveUpload } from '../../services/files';
+import { upload } from '../../services/files';
+import { uploadDocumentVersion } from '../../services/documents';
 import { createCandidate, syncStage, stageFromProcess, currentStep } from '../../services/process';
 import { audit } from '../../services/audit';
 import { emitApp } from '../../services/sockets';
@@ -49,6 +50,7 @@ async function load(req: any, id: number) {
     documents: { orderBy: [{ category: 'asc' }, { version: 'desc' }], include: { file: { select: { id: true, originalName: true, mime: true, size: true } }, verifiedBy: { select: { name: true } } } },
   } });
   if (!c) throw notFound('Candidate not found');
+  if (c.order && !hasFinance(req.user)) delete (c.order as any).revenueTrigger; // commercial term – finance only
   const current = c.documents.filter((d) => d.isCurrent);
   return { ...c, missingDocs: REQUIRED_DOCS.filter((k) => !current.some((d) => d.category === k)) };
 }
@@ -114,12 +116,7 @@ r.post('/:id/documents', upload.single('file'), async (req, res) => {
   const c = await load(req, intId(req.params.id));
   const x = parse(z.object({ category: z.enum(CANDIDATE_DOC_CATEGORIES as [string, ...string[]]), title: optStr(190), expiryDate: optDate(), note: optStr(190) }), req.body);
   if (!req.file) throw badRequest('Choose a file', { file: 'Required' });
-  const file = await saveUpload(req.file, req.ws, req.user.id);
-  const doc = await prisma.$transaction(async (tx) => {
-    const last = await tx.document.findFirst({ where: { candidateId: c.id, category: x.category }, orderBy: { version: 'desc' } });
-    await tx.document.updateMany({ where: { candidateId: c.id, category: x.category, isCurrent: true }, data: { isCurrent: false } });
-    return tx.document.create({ data: { workspace: req.ws, candidateId: c.id, category: x.category, title: x.title || file.originalName, fileId: file.id, version: (last?.version ?? 0) + 1, expiryDate: dateOnly(x.expiryDate), note: x.note ?? '', uploadedById: req.user.id } });
-  });
+  const { doc } = await uploadDocumentVersion(req.ws, req.user.id, { candidateId: c.id }, x.category, req.file, { title: x.title, expiryDate: dateOnly(x.expiryDate), note: x.note });
   await audit(req, 'DOCUMENT_UPLOADED', 'candidates', c.id, `${x.category} v${doc.version} uploaded for ${c.code}`, { code: c.code });
   emitApp('ERP', 'candidate:changed', { id: c.id });
   res.status(201).json(doc);

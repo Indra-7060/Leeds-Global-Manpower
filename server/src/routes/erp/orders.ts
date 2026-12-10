@@ -15,7 +15,6 @@ import { earned } from '../../services/process';
 import { agencyBlockers, archiveFilter, archivedByName, assertActiveAgency, assertActiveCompany } from '../../services/archive';
 
 const r = Router();
-const MONEY = ['ratePerHead', 'qvcFee', 'visaFee', 'salary', 'foodAllowance'] as const;
 const body = z.object({
   clientId: reqInt(1), trade: reqStr(190), qty: reqInt(1), country: reqStr(60), status: z.enum(C.orderStatuses as [string, ...string[]]).optional(), agencyId: optId(),
   workCountry: optStr(80), jobLocation: optStr(120), gender: optStr(10), ageRange: optStr(20), experience: optStr(160), salary: optNum(0), foodAllowance: optNum(0), accommodation: optStr(120), transport: optStr(120),
@@ -23,7 +22,12 @@ const body = z.object({
   ratePerHead: optNum(0), revenueTrigger: z.enum(['SELECTED', 'ARRIVED', 'DEPLOYED']).optional(), qvcFee: optNum(0), visaFee: optNum(0), qvcPayer: z.enum(['', 'CLIENT', 'LEADS_GLOBAL', 'CANDIDATE']).optional(), visaPayer: z.enum(['', 'CLIENT', 'LEADS_GLOBAL', 'CANDIDATE']).optional(),
   orderDate: optDate(), notes: optStr(10000),
 });
-const hideMoney = (o: any, fin: boolean) => { if (!fin) for (const k of MONEY.slice(0, 3)) delete o[k]; return o; };
+/** Commercial terms of an order: only users with finance permission (erp.finance) may set or see them.
+ *  Salary / food allowance are job-offer details for recruiters and stay visible. */
+export const FINANCE_FIELDS = ['ratePerHead', 'revenueTrigger', 'qvcFee', 'visaFee', 'qvcPayer', 'visaPayer'] as const;
+const hideMoney = (o: any, fin: boolean) => { if (!fin) for (const k of FINANCE_FIELDS) delete o[k]; return o; };
+/** Silently drops finance fields sent by a user without finance permission (same as the edit form always did). */
+const stripMoney = (x: any, fin: boolean) => { if (!fin) for (const k of FINANCE_FIELDS) delete x[k]; return x; };
 
 r.get('/', async (req, res) => {
   const q = parse(z.object({ clientId: optId(), status: optStr(40), q: optStr(100) }), req.query);
@@ -45,7 +49,7 @@ r.post('/', async (req, res) => {
   const client = await prisma.client.findFirst({ where: { id: x.clientId, workspace: req.ws } });
   if (!client) throw badRequest('Choose the company first', { clientId: 'Company is required' });
   assertActiveCompany(client);
-  if (!hasFinance(req.user)) for (const k of ['ratePerHead', 'qvcFee', 'visaFee'] as const) delete (x as any)[k];
+  stripMoney(x, hasFinance(req.user));
   const agency = x.agencyId ? await prisma.agency.findFirst({ where: { id: x.agencyId, workspace: req.ws } }) : null;
   assertActiveAgency(agency);
   const o = await prisma.$transaction(async (tx) => {
@@ -56,7 +60,7 @@ r.post('/', async (req, res) => {
   });
   await audit(req, 'ORDER_CREATED', 'orders', o.id, `Order ${o.code} created: ${o.qty} × ${o.trade} for ${client.name}`, { code: o.code, client: client.name });
   emitApp('ERP', 'order:changed', { id: o.id });
-  res.status(201).json(o);
+  res.status(201).json(hideMoney(o, hasFinance(req.user)));
 });
 r.get('/:id', async (req, res) => {
   const o = await prisma.order.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: {
@@ -80,7 +84,7 @@ r.put('/:id', async (req, res) => {
   const o = await prisma.order.findFirst({ where: { id: intId(req.params.id), workspace: req.ws } });
   if (!o) throw notFound('Order not found');
   const x = parse(body.partial(), req.body);
-  if (!hasFinance(req.user)) for (const k of ['ratePerHead', 'qvcFee', 'visaFee', 'revenueTrigger', 'qvcPayer', 'visaPayer'] as const) delete (x as any)[k];
+  stripMoney(x, hasFinance(req.user));
   if (x.clientId && x.clientId !== o.clientId) throw conflict('The company of an order cannot be changed – create a new order instead');
   const { clientId: _c, orderDate, agencyId, ...rest } = x;
   const data: any = defined({ ...rest, country: x.country ? canonicalCountry(x.country) : undefined, orderDate: orderDate === undefined ? undefined : dateOnly(orderDate) });

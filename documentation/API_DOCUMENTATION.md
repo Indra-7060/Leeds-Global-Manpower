@@ -89,3 +89,36 @@ Archived companies/agencies cannot receive new orders, agency orders, leads, vis
 | PUT | `/attendance/:id` | crm.admin | correction; optional `reason`; before → after in history |
 | DELETE | `/attendance/:id` | crm.admin | body `{ reason }` required; full deleted row kept in the history |
 | GET | `/attendance/history?id=&from=&to=` | crm.admin | added / corrected / deleted history |
+
+---
+
+## Priority 2a (added 2026-12-10, no database migration)
+
+### Client receipts scope (`/api/erp/finance`)
+- `GET /finance/receipts`, `PUT /finance/receipts/:id`, `POST /finance/receipts/:id/cancel` and the monthly tracker's **Received** column cover only genuine client receipts: Incoming labour rows in a receipt category (Client visa charge, Refund, Other) with no agency order.
+- Agency deposits ("Agency advance"), other incoming categories and agency-linked rows are not listed; edit/cancel through the receipts endpoints returns **409** (other category) or **404** (agency-linked). The dashboard's monthly "paid out / received" line is unchanged (all cash in/out).
+
+### File access (`GET /api/{crm|erp}/files/:id`)
+Record-level rule (`server/src/services/fileAccess.ts`), after the workspace check:
+| Document owner | ERP | CRM admin | CRM executive |
+|---|---|---|---|
+| Candidate document | ✓ | ✗ | ✗ |
+| CV intake file | ✓ | ✗ | ✗ |
+| Order document | ✓ | ✗ | ✗ |
+| Company document (not a visiting card) | ✓ | ✓ | ✓ |
+| Visiting card of a CRM visit | ✗ | ✓ | own visit, uploader, or company card (unchanged) |
+| File not attached to any record | ✗ | ✗ | ✗ |
+The ERP company detail no longer lists marketing visiting cards.
+
+### Order commercial fields (`/api/erp/orders`)
+`ratePerHead`, `revenueTrigger`, `qvcFee`, `visaFee`, `qvcPayer`, `visaPayer` are finance-only (`erp.finance`): silently ignored on create/edit from other users and removed from create/list/detail/edit responses. Candidate detail omits `order.revenueTrigger` for non-finance users. Salary and food allowance stay visible (job-offer details).
+
+### CV file attachment (`/api/erp/cv`)
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/cv/intake/:id/file` (multipart `file`) | attach a CV file to an intake item (e.g. a manual entry) or replace it – the new file becomes the current version, earlier versions are kept; same file-type/size validation as all uploads; **409** once a candidate was created (use the candidate's "New version") |
+| GET | `/cv/intake/:id/documents` | every version (newest first) with file, current flag, status, expiry, uploader |
+`GET /cv/intake` returns the current file only (`documents[0]`). Creating a candidate copies **every** version with version, current flag, status, verification, expiry, note and uploader. Uploads are serialised per record (row lock) so versions stay unique, and stored bytes are removed if the database write fails. Audit: `CV_FILE_ATTACHED`, `CV_FILE_REPLACED`.
+
+### V4 importer
+V4 `payments` (money received) are imported as Incoming client receipts, category **Other**, note "V4 receipt" (payer, method, reference and notes kept; company from the order or the V4 company). Dry run stays the default; re-runs create nothing new.

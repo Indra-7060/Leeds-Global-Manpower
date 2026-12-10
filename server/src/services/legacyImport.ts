@@ -421,17 +421,25 @@ class Importer {
         });
       }
     }
-    // V4 "payments" (to agents, before agency orders existed) and Leads Global expenses → Outgoing ledger rows
+    // V4 "payments" are money RECEIVED (V4 form "Record agent / client payment" → "Payment received", counted as
+    // Collections and exported as type "receipt"). They become Incoming client receipts in the existing receipt
+    // category "Other" (no new category is invented – the client has not chosen one yet); the original V4 payer,
+    // method, reference and notes are kept. Money paid to agents is V4 "agencyPayments" (handled above).
     for (const p of list(d.payments)) {
       if (this.skipSample(p)) continue;
       await this.once('ERP_V4', 'payment', p.id, 'finance_entries', async () => {
         const amount = n(p.amount); const date = day(p.date);
-        if (!amount || amount <= 0 || !date) return null;
+        if (!amount || amount <= 0 || !date) { this.warn(`Payment received ${s(p.id, 40)}: no amount or date – skipped`); return null; }
         const order = await this.orderRef(this.id('ERP_V4', 'order', p.order));
-        return { id: (await this.tx.financeEntry.create({ data: { workspace: ws, date, division: 'labour', direction: 'Outgoing', account: account(p.method), party: s(p.agent) || 'Agent', client: order?.client ?? '', country: order?.country ?? '', orderRef: order?.code ?? '',
-          category: 'Agency payment', amount, ref: s(p.reference), note: s(p.notes, 190), orderId: order?.id ?? null, method: s(p.method, 30), status: 'COMPLETED', importKey: `legacy-v4:p:${s(p.id, 50)}`, createdById: this.o.userId } })).id };
+        const companyId = this.id('ERP_V4', 'company', p.company);
+        const company = order?.client ?? (companyId ? (await this.tx.client.findUnique({ where: { id: companyId }, select: { name: true } }))?.name : undefined) ?? s(companies.get(p.company)?.name);
+        const payer = s(p.agent, 190) || company || 'Client';
+        const note = ['V4 receipt', payer !== company && company ? `paid by ${payer}` : '', s(p.notes, 150)].filter(Boolean).join(' · ').slice(0, 190);
+        return { id: (await this.tx.financeEntry.create({ data: { workspace: ws, date, division: 'labour', direction: 'Incoming', account: account(p.method), party: payer, client: company ?? '', country: order?.country ?? '', orderRef: order?.code ?? '',
+          category: 'Other', amount, ref: s(p.reference), note, orderId: order?.id ?? null, method: s(p.method, 30), status: 'COMPLETED', importKey: `legacy-v4:p:${s(p.id, 50)}`, sourceFile: 'ERP V4 backup', createdById: this.o.userId } })).id };
       });
     }
+    // Leads Global expenses → Outgoing ledger rows (expenses paid by the client / an agent are not Leads Global costs)
     for (const e of list(d.expenses)) {
       if (this.skipSample(e)) continue;
       if (e.payer && e.payer !== 'Leads Global') { this.warn(`Expense ${e.id} (${s(e.category, 60)}) was paid by ${s(e.payer, 40)}, not Leads Global – not imported as a Leads Global cost`); this.count('expense', 'skipped'); continue; }

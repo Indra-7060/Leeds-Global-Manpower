@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { prisma } from '../src/db';
 import { importLegacy, checkShape, processFromV4 } from '../src/services/legacyImport';
-import { makeUser, uid } from './helpers';
+import { makeUser, uid, login } from './helpers';
 
 // Synthetic backups in the exact shapes written by Marketing CRM V2 and Recruitment ERP V4 (test data only).
 const k = uid();
 const ws = 'demo' as const;
-let adminId: number; let execId: number; let execNo: number;
+let adminId: number; let adminLogin: string; let execId: number; let execNo: number;
 const co = `Legacy Test Co ${k}`; const co2 = `Legacy ERP Client ${k}`; const existing = `Legacy Existing ${k}`;
 
 function crmBackup() {
@@ -73,7 +73,12 @@ function erpBackup() {
     ],
     agencyOrders: [{ id: `ao1${k}`, agency: `Agency ${k}`, country: 'Nepal', company: `e1${k}`, order: `o1${k}`, qty: 12, feePerHead: 250, otherCharges: 200, date: '2026-10-06', dueDate: '2026-11-06', terms: '50% advance', status: 'Open' }],
     agencyPayments: [{ id: `ap1${k}`, agencyOrder: `ao1${k}`, date: '2026-10-07', amount: 1000, method: 'Bank transfer', reference: 'TT-1' }],
-    payments: [{ id: `p1${k}`, company: `e1${k}`, order: `o1${k}`, agent: 'Old Agent', amount: 500, date: '2026-09-30', method: 'Cash' }],
+    // V4 "payments" = money RECEIVED (Record agent / client payment); p2 is an unallocated company advance, p3 has no amount
+    payments: [
+      { id: `p1${k}`, company: `e1${k}`, order: `o1${k}`, agent: 'Old Agent', amount: 500, date: '2026-09-30', method: 'Cash' },
+      { id: `p2${k}`, company: `e2${k}`, order: '', agent: '', amount: 250, date: '2026-09-15', method: 'Bank Transfer', reference: 'TT-9', notes: 'advance' },
+      { id: `p3${k}`, company: `e2${k}`, order: '', agent: 'Nobody', amount: 0, date: '2026-09-16', method: 'Cash' },
+    ],
     expenses: [
       { id: `x1${k}`, company: `e1${k}`, order: `o1${k}`, category: 'QVC fee', amount: 500, payer: 'Leads Global', date: '2026-11-02' },
       { id: `x2${k}`, company: `e1${k}`, order: `o1${k}`, category: 'Visa', amount: 360, payer: 'Client', date: '2026-11-02' },
@@ -86,7 +91,7 @@ const traceCount = () => prisma.legacyImport.count({ where: { workspace: ws, leg
 const opts = () => ({ workspace: ws, userId: adminId, apply: true });
 
 beforeAll(async () => {
-  adminId = (await makeUser('md')).id;
+  const admin = await makeUser('md'); adminId = admin.id; adminLogin = admin.username!;
   execNo = 5000 + Math.floor(Math.random() * 90000);
   execId = (await makeUser('mkt_exec', { executiveNo: execNo })).id;
   // a company that already exists in the new system must be linked, not changed
@@ -170,9 +175,31 @@ describe('legacy import (Marketing CRM V2 + Recruitment ERP V4 backups)', () => 
     expect(ao).toMatchObject({ quantity: 12, status: 'PARTLY_PAID' });
     expect(ao.payments.map((p) => [Number(p.amount), p.direction, p.category])).toEqual([[1000, 'Outgoing', 'Agency payment']]);
     const fin = await prisma.financeEntry.findMany({ where: { workspace: ws, importKey: { startsWith: 'legacy-v4:', contains: k } } });
-    expect(fin.map((f) => f.category).sort()).toEqual(['Agency payment', 'Agency payment', 'QVC charge']);
+    // agency payment (out), QVC expense (out) and two V4 receipts (in) – V4 receipts are never imported as agency payments
+    expect(fin.map((f) => `${f.direction}:${f.category}`).sort()).toEqual(['Incoming:Other', 'Incoming:Other', 'Outgoing:Agency payment', 'Outgoing:QVC charge']);
+    expect(r.counts.payment).toMatchObject({ created: 2, skipped: 1 });
+    expect(r.warnings.some((w) => w.includes(`p3${k}`))).toBe(true);
+    const p1 = fin.find((f) => f.importKey === `legacy-v4:p:p1${k}`)!;
+    expect(p1).toMatchObject({ direction: 'Incoming', division: 'labour', category: 'Other', party: 'Old Agent', client: co, orderId: o.id, orderRef: o.code, account: 'Cash', method: 'Cash', status: 'COMPLETED', agencyOrderId: null });
+    expect(Number(p1.amount)).toBe(500);
+    expect(p1.note).toBe('V4 receipt · paid by Old Agent');
+    const p2 = fin.find((f) => f.importKey === `legacy-v4:p:p2${k}`)!;
+    expect(p2).toMatchObject({ direction: 'Incoming', category: 'Other', party: co2, client: co2, orderId: null, orderRef: '', account: 'Other bank', ref: 'TT-9', note: 'V4 receipt · advance' });
     const vq = await prisma.visaQuota.findFirstOrThrow({ where: { workspace: ws, visaNo: `BV-${k}` } });
     expect(vq).toMatchObject({ quantity: 12, orderId: o.id });
+  });
+
+  it('imported V4 receipts appear as payments received in the ERP – not as expenses or agency costs', async () => {
+    const erp = await login('erp', adminLogin);
+    const ids = (await prisma.financeEntry.findMany({ where: { workspace: ws, importKey: { in: [`legacy-v4:p:p1${k}`, `legacy-v4:p:p2${k}`] } } })).map((f) => f.id);
+    expect(ids).toHaveLength(2);
+    expect((await erp.get('/finance/receipts?month=2026-09')).body.map((e: any) => e.id)).toEqual(expect.arrayContaining(ids));
+    expect((await erp.get('/finance/expenses?month=2026-09')).body.some((e: any) => ids.includes(e.id))).toBe(false);
+    const sept = (await erp.get('/finance/monthly?year=2026')).body.months[8];
+    const expected = await prisma.financeEntry.aggregate({ _sum: { amount: true }, where: { workspace: ws, division: 'labour', direction: 'Incoming', agencyOrderId: null, status: { not: 'CANCELLED' },
+      category: { in: ['Client visa charge', 'Refund', 'Other'] }, date: { gte: new Date('2026-09-01'), lt: new Date('2026-10-01') } } });
+    expect(sept.received).toBeCloseTo(Number(expected._sum.amount), 2);
+    expect(sept.received).toBeGreaterThanOrEqual(750);
   });
 
   it('running again creates nothing new', async () => {
@@ -182,6 +209,7 @@ describe('legacy import (Marketing CRM V2 + Recruitment ERP V4 backups)', () => 
     expect(Object.values(r.counts).reduce((t, x) => t + x.created, 0)).toBe(0);
     expect(await traceCount()).toBe(before);
     expect(await prisma.order.count({ where: { workspace: ws } })).toBe(orders);
+    expect(await prisma.financeEntry.count({ where: { workspace: ws, importKey: { startsWith: 'legacy-v4:p:', contains: k } } })).toBe(2); // receipts not duplicated
   });
 
   it('derives tracker steps from the V4 stage when status fields were left on Pending', () => {

@@ -10,19 +10,25 @@ import { importEmail, splitMbox } from '../../services/emailImport';
 import { syncMailbox, mailboxStatus } from '../../services/imap';
 import { attachmentText, guessFields } from '../../services/extract';
 import { createCandidate } from '../../services/process';
+import { uploadDocumentVersion, copyIntakeDocuments } from '../../services/documents';
 import { nextCode } from '../../services/numbering';
 import { audit } from '../../services/audit';
 import { emitApp } from '../../services/sockets';
 
 /** Step 4 — CV intake (existing cv_intake_items table) with e-mail extraction, and CV submissions to clients. */
 const r = Router();
+/** The list shows the current CV file only (newest version first); the full history comes from /intake/:id/documents. */
+const INTAKE_INCLUDE = {
+  documents: { where: { isCurrent: true }, orderBy: { version: 'desc' }, select: { id: true, fileId: true, version: true, category: true } },
+  candidates: { select: { id: true, code: true } },
+} as const;
 r.get('/intake', async (req, res) => {
   const q = parse(z.object({ status: optStr(30), q: optStr(100) }), req.query);
   const p = paging(req.query);
   const where: any = { workspace: req.ws, status: q.status ?? undefined };
   if (q.q) where.OR = [{ filename: { contains: q.q } }, { fullName: { contains: q.q } }, { passportNo: { contains: q.q } }, { emailFrom: { contains: q.q } }];
   const [items, total] = await Promise.all([
-    prisma.cvIntakeItem.findMany({ where, orderBy: { receivedAt: 'desc' }, skip: p.skip, take: p.take, include: { documents: { select: { fileId: true } }, candidates: { select: { id: true, code: true } } } }),
+    prisma.cvIntakeItem.findMany({ where, orderBy: { receivedAt: 'desc' }, skip: p.skip, take: p.take, include: INTAKE_INCLUDE }),
     prisma.cvIntakeItem.count({ where }),
   ]);
   res.json(paged(items, total, p));
@@ -84,7 +90,7 @@ r.post('/intake/manual', async (req, res) => {
     workspace: req.ws, filename: 'Manual entry (no file)', type: 'manual', source: `Manual – ${x.source ?? 'Other'}`.slice(0, 30), status: 'Reviewed', reviewedAt: new Date(), importedById: req.user.id,
     fullName: x.fullName, passportNo: passport, nationality: x.nationality ?? '', position: x.position ?? '', experience: x.experience ?? '', extractedPhone: x.extractedPhone ?? '', extractedEmail: x.extractedEmail ?? '',
     agency: x.agency ?? '', country: x.country ?? '', note: x.note ?? '',
-  }, include: { documents: { select: { fileId: true } }, candidates: { select: { id: true, code: true } } } });
+  }, include: INTAKE_INCLUDE });
   await audit(req, 'CV_MANUAL_ENTRY', 'cv_inbox', it.id, `CV entered manually: ${it.fullName}${passport ? ` (${passport})` : ''}`);
   emitApp('ERP', 'cv:changed', {});
   res.status(201).json(it);
@@ -95,9 +101,40 @@ r.put('/intake/:id', async (req, res) => {
   const x = parse(z.object({ fullName: optStr(160), passportNo: optStr(30), nationality: optStr(80), position: optStr(120), experience: optStr(160), extractedEmail: optStr(190), extractedPhone: optStr(40), status: z.enum(['Needs review', 'Reviewed', 'Ignored']).optional(), note: optStr(190), agency: optStr(190) }), req.body);
   res.json(await prisma.cvIntakeItem.update({ where: { id: it.id }, data: { ...(x as any), reviewedAt: new Date() } }));
 });
+/** Every version of the CV file(s) of an intake item, newest first – earlier versions are never deleted. */
+r.get('/intake/:id/documents', async (req, res) => {
+  const it = await prisma.cvIntakeItem.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, select: { id: true } });
+  if (!it) throw notFound('CV not found');
+  const docs = await prisma.document.findMany({ where: { cvIntakeId: it.id }, orderBy: [{ category: 'asc' }, { version: 'desc' }],
+    select: { id: true, category: true, title: true, version: true, isCurrent: true, status: true, expiryDate: true, note: true, createdAt: true, uploadedById: true, file: { select: { id: true, originalName: true, mime: true, size: true } } } });
+  const users = await prisma.user.findMany({ where: { id: { in: [...new Set(docs.map((d) => d.uploadedById).filter((v): v is number => v != null))] } }, select: { id: true, name: true } });
+  const name = new Map(users.map((u) => [u.id, u.name]));
+  res.json(docs.map(({ uploadedById, ...d }) => ({ ...d, uploadedBy: uploadedById ? name.get(uploadedById) ?? null : null })));
+});
+/**
+ * Attach a CV file to an intake item (e.g. a manually entered CV) or replace its file. The new file becomes the current
+ * version; the previous file stays in the history. After the candidate is created the CV is managed on the candidate page.
+ */
+r.post('/intake/:id/file', upload.single('file'), async (req, res) => {
+  const it = await prisma.cvIntakeItem.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: { candidates: { select: { id: true, code: true } }, _count: { select: { documents: { where: { category: 'CV' } } } } } });
+  if (!it) throw notFound('CV not found');
+  if (it.status === 'Candidate created' || it.candidates.length) {
+    const c = it.candidates[0];
+    throw conflict(`A candidate${c ? ` (${c.code})` : ''} was already created from this CV – upload a new CV version on the candidate page instead`, { candidateId: c?.id });
+  }
+  if (!req.file) throw badRequest('Choose a file', { file: 'Required' });
+  const replacing = it._count.documents > 0;
+  const { doc } = await uploadDocumentVersion(req.ws, req.user.id, { cvIntakeId: it.id }, 'CV', req.file, {}, async (tx, _d, file) => {
+    await tx.cvIntakeItem.update({ where: { id: it.id }, data: { filename: file.originalName, size: file.size, type: file.originalName.split('.').pop()!.slice(0, 10).toLowerCase() } });
+  });
+  await audit(req, replacing ? 'CV_FILE_REPLACED' : 'CV_FILE_ATTACHED', 'cv_inbox', it.id,
+    `CV file ${replacing ? `replaced (version ${doc.version})` : 'attached'} for ${it.fullName || it.filename}: ${doc.title}`);
+  emitApp('ERP', 'cv:changed', {});
+  res.status(201).json(await prisma.cvIntakeItem.findUnique({ where: { id: it.id }, include: INTAKE_INCLUDE }));
+});
 /** Reviewed CV → candidate for an order (company comes from the order). Duplicate passport/name is refused. */
 r.post('/intake/:id/candidate', async (req, res) => {
-  const it = await prisma.cvIntakeItem.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: { documents: true } });
+  const it = await prisma.cvIntakeItem.findFirst({ where: { id: intId(req.params.id), workspace: req.ws } });
   if (!it) throw notFound('CV not found');
   if (it.status === 'Candidate created') throw conflict('A candidate was already created from this CV');
   const x = parse(z.object({ orderId: reqInt(1), name: reqStr(160), passport: optStr(30), country: reqStr(60), trade: optStr(190), agency: optStr(190), phone: optStr(40), email: optEmail(), nationality: optStr(80), dateOfBirth: optDate(), passportExpiry: optDate(), experience: optStr(160) }), req.body);
@@ -105,7 +142,7 @@ r.post('/intake/:id/candidate', async (req, res) => {
   if (!order) throw notFound('Order not found');
   const c = await prisma.$transaction(async (tx) => {
     const c = await createCandidate(tx, req.ws, req.user.role, req.user.id, { name: x.name, passport: x.passport, clientId: order.clientId, clientName: order.client.name, orderId: order.id, country: x.country, trade: x.trade || order.trade, agency: x.agency || it.agency, phone: x.phone, email: x.email, nationality: x.nationality, dateOfBirth: dateOnly(x.dateOfBirth), passportExpiry: dateOnly(x.passportExpiry), experience: x.experience, cvIntakeId: it.id });
-    for (const d of it.documents) await tx.document.create({ data: { workspace: req.ws, category: d.category, title: d.title, fileId: d.fileId, candidateId: c.id, uploadedById: req.user.id } });
+    await copyIntakeDocuments(tx, req.ws, it.id, c.id); // all versions, with status / expiry / history kept
     await tx.cvIntakeItem.update({ where: { id: it.id }, data: { status: 'Candidate created', client: order.client.name, country: x.country, reviewedAt: new Date() } });
     return c;
   });

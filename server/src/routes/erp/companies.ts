@@ -44,7 +44,7 @@ r.post('/', async (req, res) => {
 r.get('/:id', async (req, res) => {
   const c = await prisma.client.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: {
     contacts: { orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }] }, orders: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, trade: true, qty: true, status: true, country: true, createdAt: true, _count: { select: { candidates: true } } } },
-    visaQuotas: { orderBy: { createdAt: 'desc' } }, leads: { select: { id: true, code: true, transferStatus: true } }, documents: { where: { isCurrent: true }, include: { file: { select: { id: true, originalName: true, mime: true, size: true } } } },
+    visaQuotas: { orderBy: { createdAt: 'desc' } }, leads: { select: { id: true, code: true, transferStatus: true } }, documents: { where: { isCurrent: true, visitId: null, category: { not: 'VISITING_CARD' } }, include: { file: { select: { id: true, originalName: true, mime: true, size: true } } } },
     visits: { where: { userId: { not: null } }, orderBy: { date: 'desc' }, take: 10, select: { id: true, date: true, outcome: true, user: { select: { name: true } } } },
   } });
   if (!c) throw notFound('Company not found');

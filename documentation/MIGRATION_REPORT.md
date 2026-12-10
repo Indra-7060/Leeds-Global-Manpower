@@ -52,7 +52,8 @@ Re-running is safe: every copied record is listed in `legacy_imports`, so a seco
 | ERP candidate | `candidates` + `candidate_process` | nine-step tracker derived from V4 statuses and stage; `Withdrawn` → Rejected (warning); duplicates (same passport / name + company) are linked, not changed |
 | ERP submission / interview | `cv_submissions` / `interviews` | "CV selection only" interviews are skipped (no interview took place) |
 | ERP agency order / payment | `agency_orders` / `finance_entries` (Outgoing, Agency payment) | status from the paid total |
-| ERP payment / expense | `finance_entries` (Outgoing) | expenses paid by someone other than Leads Global are **not** imported as company costs |
+| ERP payment received (V4 `payments`) | `finance_entries` (Incoming, labour, category Other, note “V4 receipt”) | money received from clients/agents – company from the order or the V4 company; payer, method, reference kept |
+| ERP expense | `finance_entries` (Outgoing) | expenses paid by someone other than Leads Global are **not** imported as company costs |
 
 ### Never imported (by design)
 * Old user accounts and their SHA-256 password hashes — accounts are created in the Team page or with `npm run seed:crm`.

@@ -123,6 +123,11 @@ const KIND = {
 } as const;
 /** Incoming categories offered for money received from clients (existing finance categories only — none added). */
 export const RECEIPT_CATEGORIES = ['Client visa charge', 'Refund', 'Other'] as const;
+/** A genuine client receipt: incoming labour money in a receipt category, not tied to an agency order.
+ *  Agency deposits ("Agency advance") and agency-linked rows are managed in their own flows, never here. */
+export const isClientReceipt = (e: { direction: string; division: string; category: string; agencyOrderId: number | null }) =>
+  e.direction === 'Incoming' && e.division === 'labour' && e.agencyOrderId == null && (RECEIPT_CATEGORIES as readonly string[]).includes(e.category);
+const CLIENT_RECEIPTS = { division: 'labour', direction: 'Incoming', agencyOrderId: null, category: { in: [...RECEIPT_CATEGORIES] } };
 const monthRange = (month?: string) => {
   const ym = month || localDate().slice(0, 7);
   const [y, m] = ym.split('-').map(Number);
@@ -131,6 +136,8 @@ const monthRange = (month?: string) => {
 async function loadEntry(req: any, kind: Kind) {
   const e = await prisma.financeEntry.findFirst({ where: { id: intId(req.params.id), workspace: req.ws, division: 'labour', direction: KIND[kind].direction, agencyOrderId: null }, include: { _count: { select: { allocations: true } } } });
   if (!e) throw notFound(`${KIND[kind].label} not found`);
+  if (kind === 'receipt' && !isClientReceipt(e))
+    throw conflict(`This entry (category “${e.category}”) is not a payment received from a client. It can only be changed where it was recorded (agency deposits / allocations).`);
   return e;
 }
 function assertEditable(e: { status: string; _count: { allocations: number } }) {
@@ -184,7 +191,7 @@ async function payer(req: any, x: { clientId?: number | null; orderId?: number |
 r.get('/receipts', async (req, res) => {
   const q = parse(z.object({ month: optStr(7) }), req.query);
   const { range } = monthRange(q.month);
-  res.json(await prisma.financeEntry.findMany({ where: { workspace: req.ws, division: 'labour', direction: 'Incoming', agencyOrderId: null, date: range }, orderBy: [{ date: 'desc' }, { id: 'desc' }] }));
+  res.json(await prisma.financeEntry.findMany({ where: { workspace: req.ws, ...CLIENT_RECEIPTS, date: range }, orderBy: [{ date: 'desc' }, { id: 'desc' }] }));
 });
 r.post('/receipts', async (req, res) => {
   const x = parse(receiptBody, req.body);
@@ -243,14 +250,15 @@ r.get('/monthly', async (req, res) => {
   if (year < 2000 || year > 2100) throw badRequest('Invalid year');
   const from = new Date(Date.UTC(year, 0, 1)); const to = new Date(Date.UTC(year + 1, 0, 1));
   const [entries, cands] = await Promise.all([
-    prisma.financeEntry.findMany({ where: { workspace: req.ws, division: 'labour', date: { gte: from, lt: to }, status: { not: 'CANCELLED' } }, select: { date: true, direction: true, category: true, amount: true, agencyOrderId: true } }),
+    prisma.financeEntry.findMany({ where: { workspace: req.ws, division: 'labour', date: { gte: from, lt: to }, status: { not: 'CANCELLED' } }, select: { date: true, direction: true, division: true, category: true, amount: true, agencyOrderId: true } }),
     prisma.candidate.findMany({ where: { workspace: req.ws, status: { not: 'Rejected' }, orderId: { not: null } }, select: { status: true, process: { select: { interviewDate: true, arrivalDate: true, deployedDate: true } }, order: { select: { ratePerHead: true, revenueTrigger: true, salary: true, foodAllowance: true } } } }),
   ]);
   const months = Array.from({ length: 12 }, (_, i) => ({ month: `${year}-${String(i + 1).padStart(2, '0')}`, agencyPayments: 0, qvcVisa: 0, otherExpenses: 0, totalCost: 0, received: 0, revenueEarned: 0, payrollEstimate: 0, deployed: 0 }));
   const QV = ['QVC charge', 'Visa investment'];
   for (const e of entries) {
     const m = months[e.date.getUTCMonth()]; const a = n(e.amount);
-    if (e.direction === 'Incoming') { m.received += a; continue; }
+    // "Received" = payments received from clients only; agency deposits and other incoming money are not client receipts.
+    if (e.direction === 'Incoming') { if (isClientReceipt(e)) m.received += a; continue; }
     if (e.agencyOrderId || e.category.startsWith('Agency')) m.agencyPayments += a; else if (QV.includes(e.category)) m.qvcVisa += a; else m.otherExpenses += a;
   }
   for (const c of cands) {

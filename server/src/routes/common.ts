@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../db';
 import { intId } from '../lib/http';
 import { notFound, forbidden } from '../lib/errors';
-import { isCrmAdmin } from '../lib/auth';
+import { fileRefusal } from '../services/fileAccess';
 import { storage } from '../services/storage';
 import type { App } from '../lib/roles';
 
@@ -23,11 +23,8 @@ export function commonRouter(app: App) {
   r.get('/files/:id', async (req, res) => {
     const f = await prisma.fileObject.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: { documents: { include: { visit: { select: { userId: true } } } } } });
     if (!f) throw notFound('File not found');
-    if (app === 'CRM' && !isCrmAdmin(req.user)) {
-      const ok = f.uploadedById === req.user.id || f.documents.some((d) => d.visit?.userId === req.user.id || (d.clientId && !d.candidateId && !d.orderId));
-      if (!ok) throw forbidden('You cannot open this file');
-    }
-    if (app === 'CRM' && f.documents.some((d) => d.candidateId)) throw forbidden('Candidate documents are only available in the Recruitment ERP');
+    const refused = fileRefusal(app, req.user, f);
+    if (refused) throw forbidden(refused);
     if (!(await storage.exists(f.storageKey))) throw notFound('The stored file is missing');
     res.setHeader('Content-Type', f.mime);
     res.setHeader('X-Content-Type-Options', 'nosniff');
