@@ -3,16 +3,22 @@ import { saveUpload } from './files';
 import { storage } from './storage';
 
 /**
- * Versioned documents of a candidate or a CV-intake item. A new upload of a category becomes the current version;
+ * Versioned documents of a candidate, CV-intake item, domestic case, corporate placement, demand letter or warranty case. A new upload of a category becomes the current version;
  * earlier versions are kept (isCurrent = false) and are never deleted, so the document history stays complete.
  */
-export type DocOwner = { candidateId: number } | { cvIntakeId: number };
+export type DocOwner =
+  | { candidateId: number } | { cvIntakeId: number }
+  | { domesticCaseId: number } | { placementId: number } | { demandLetterId: number } | { warrantyCaseId: number };
 type Meta = { title?: string; expiryDate?: Date | null; note?: string };
 
 /** Locks the owner row so two uploads at the same moment cannot both become "current" with the same version number. */
 async function lockOwner(tx: Tx, owner: DocOwner) {
   if ('candidateId' in owner) await tx.$queryRaw`SELECT id FROM candidates WHERE id = ${owner.candidateId} FOR UPDATE`;
-  else await tx.$queryRaw`SELECT id FROM cv_intake_items WHERE id = ${owner.cvIntakeId} FOR UPDATE`;
+  else if ('cvIntakeId' in owner) await tx.$queryRaw`SELECT id FROM cv_intake_items WHERE id = ${owner.cvIntakeId} FOR UPDATE`;
+  else if ('domesticCaseId' in owner) await tx.$queryRaw`SELECT id FROM domestic_cases WHERE id = ${owner.domesticCaseId} FOR UPDATE`;
+  else if ('placementId' in owner) await tx.$queryRaw`SELECT id FROM corporate_placements WHERE id = ${owner.placementId} FOR UPDATE`;
+  else if ('demandLetterId' in owner) await tx.$queryRaw`SELECT id FROM demand_letters WHERE id = ${owner.demandLetterId} FOR UPDATE`;
+  else await tx.$queryRaw`SELECT id FROM warranty_cases WHERE id = ${owner.warrantyCaseId} FOR UPDATE`;
 }
 
 /**
