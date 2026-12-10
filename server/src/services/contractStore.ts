@@ -39,6 +39,8 @@ async function getFile(key: string): Promise<Buffer> {
   return readFile(diskPath(key));
 }
 /** Only used to remove the file of a version whose database row could not be written (nothing references it). */
+/** Raw (still encrypted) bytes of a stored file — used by the start-up configuration check. */
+export const readStoredFile = (key: string) => getFile(key);
 async function dropOrphan(key: string) {
   try { if (storageDriver() === 'db') await prisma.storedFile.deleteMany({ where: { key } }); else await unlink(diskPath(key)); } catch { /* already gone */ }
 }

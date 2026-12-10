@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+const blank = (v: unknown) => (v === '' ? undefined : v);
 const bool = (d: string) => z.string().default(d).transform((v) => v !== 'false' && v !== '0');
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -23,6 +24,11 @@ const schema = z.object({
   IMAP_PASSWORD: z.string().default(''),
   IMAP_MAILBOX: z.string().default('INBOX'),
   REMINDER_INTERVAL_SECONDS: z.coerce.number().default(60),
+  // Shared with the Next.js app (validated in services/configCheck.ts at start-up; values are never logged):
+  DATA_KEY: z.preprocess(blank, z.string().optional()),
+  SESSION_SECRET: z.preprocess(blank, z.string().optional()),
+  STORAGE_DRIVER: z.preprocess(blank, z.enum(['disk', 'db']).optional()),
+  STORAGE_DIR: z.preprocess(blank, z.string().optional()),
 });
 
 const parsed = schema.safeParse(process.env);
