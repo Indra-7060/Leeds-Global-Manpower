@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -186,7 +186,7 @@ const ToastCtx = createContext(null);
 export function ToastProvider({ children }) {
   const [items, setItems] = useState([]);
   const push = useCallback((msg, tone = 'ok') => { const id = Math.random(); setItems((s) => [...s, { id, msg, tone }]); setTimeout(() => setItems((s) => s.filter((x) => x.id !== id)), tone === 'bad' ? 6000 : 3500); }, []);
-  const api = useCallback(Object.assign((m) => push(m, 'ok'), { error: (e) => push(e?.message || String(e), 'bad'), info: (m) => push(m, 'info') }), [push]);
+  const api = useMemo(() => Object.assign((m) => push(m, 'ok'), { error: (e) => push(e?.message || String(e), 'bad'), info: (m) => push(m, 'info') }), [push]);
   return (
     <ToastCtx.Provider value={api}>
       {children}

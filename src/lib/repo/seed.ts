@@ -40,6 +40,7 @@ export async function clearWorkspaceData(prisma: PrismaClient, ws: Workspace) {
     await tx.cvIntakeItem.deleteMany({ where });
     await tx.activityLog.deleteMany({ where });
     await tx.importRecord.deleteMany({ where });
+    await tx.legacyImport.deleteMany({ where }); // legacy-import trace rows point at records deleted above
     await tx.counter.deleteMany({ where });
   }, { timeout: 60000 });
 }

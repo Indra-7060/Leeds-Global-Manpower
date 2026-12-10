@@ -25,6 +25,7 @@ describe('Next.js clear-workspace with CRM/ERP website data', () => {
     const ao = (await erp.post('/finance/agency-orders', { agencyId: ag.id, orderId, quantity: 2, feePerHead: 100, orderDate: '2026-12-01' }, LIVE)).body;
     expect((await erp.post(`/finance/agency-orders/${ao.id}/payments`, { date: '2026-12-02', amount: 50, account: 'Cash' }, LIVE)).status).toBeLessThan(300);
     expect((await erp.post('/candidates', { orderId, name: 'Clear Candidate', passport: `C${uid()}`, country: 'Nepal' }, LIVE)).status).toBe(201);
+    await prisma.legacyImport.create({ data: { workspace: 'live', source: 'ERP_V4', kind: 'order', legacyId: `clear-${uid()}`, entity: 'orders', entityId: orderId } });
     const demoBefore = await prisma.lead.count({ where: { workspace: 'demo' } });
 
     await clearWorkspaceData(prisma as any, 'live');
@@ -33,6 +34,7 @@ describe('Next.js clear-workspace with CRM/ERP website data', () => {
     const left = await Promise.all([prisma.lead.count({ where: w }), prisma.leadRequirement.count({ where: w }), prisma.followUp.count({ where: w }), prisma.clientContact.count({ where: w }),
       prisma.agencyOrder.count({ where: w }), prisma.candidateProcess.count({ where: w }), prisma.order.count({ where: w }), prisma.client.count({ where: w }), prisma.agency.count({ where: w })]);
     expect(left).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(await prisma.legacyImport.count({ where: w })).toBe(0);
     expect(await prisma.lead.count({ where: { workspace: 'demo' } })).toBe(demoBefore);
   });
 });

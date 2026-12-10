@@ -79,3 +79,6 @@ It can be merged into this repository, but its schema must be **reconciled with 
 - The existing Next.js ERP stays as-is on the same database. Lead conversion writes into its `clients`/`orders` tables.
 - Porting the ERP to Vite comes later.
 - There are temporarily two server runtimes.
+
+## Update — 2026-12-10
+Development continued on the local `development` branch (nothing pushed or deployed). Current state: `REQUIREMENT_COMPLETION_MATRIX.md`; tests: `TESTING_REPORT.md`; deployment safety: `VERCEL_DEPLOYMENT_GUIDE.md` and `GITHUB_WORKFLOW.md`.
