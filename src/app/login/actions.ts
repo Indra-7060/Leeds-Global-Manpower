@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { createSession, destroySession } from '@/lib/auth/session';
-import type { RoleId } from '@/lib/config';
+import { C, type RoleId } from '@/lib/config';
 
 export interface LoginState { error?: string }
 
@@ -17,6 +17,8 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   const user = await prisma.user.findUnique({ where: { email } });
   const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY);
   if (!user || !user.active || !ok) return { error: 'E-mail or password is incorrect.' };
+  // Accounts made for the separate Marketing CRM / Recruitment ERP websites (mkt_* / rec_* roles) cannot use this app.
+  if (!C.roles.some(r => r.id === user.role)) return { error: 'This account is for the Marketing CRM / Recruitment ERP websites.' };
   await createSession({ userId: user.id, role: user.role as RoleId, name: user.name, email: user.email });
   redirect('/');
 }

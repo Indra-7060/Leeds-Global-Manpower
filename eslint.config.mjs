@@ -18,6 +18,9 @@ const eslintConfig = defineConfig([
     "Reusable_ERP_Master_Template/**",
     "ERP_Analysis_And_Documentation/**",
     "next-env.d.ts",
+    // Separate packages with their own tooling (Express API + Vite websites)
+    "server/**",
+    "apps/**",
   ]),
 ]);
 

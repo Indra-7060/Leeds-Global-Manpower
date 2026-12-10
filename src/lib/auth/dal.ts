@@ -1,6 +1,6 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
-import { can, type Workspace } from '@/lib/config';
+import { C, can, type Workspace } from '@/lib/config';
 import { prisma } from '@/lib/db';
 import { getWorkspace, readSession, type Session } from './session';
 
@@ -11,7 +11,7 @@ export async function requireUser(): Promise<Ctx> {
   const s = await readSession();
   if (!s) redirect('/login');
   const u = await prisma.user.findUnique({ where: { id: s.userId }, select: { id: true, active: true, role: true, name: true, email: true } });
-  if (!u || !u.active) redirect('/login');
+  if (!u || !u.active || !C.roles.some(r => r.id === u.role)) redirect('/login');
   return { user: { userId: u.id, role: u.role as Session['role'], name: u.name, email: u.email }, ws: await getWorkspace() };
 }
 
@@ -27,6 +27,6 @@ export async function apiUser(): Promise<Ctx | null> {
   const s = await readSession();
   if (!s) return null;
   const u = await prisma.user.findUnique({ where: { id: s.userId }, select: { id: true, active: true, role: true, name: true, email: true } });
-  if (!u || !u.active) return null;
+  if (!u || !u.active || !C.roles.some(r => r.id === u.role)) return null;
   return { user: { userId: u.id, role: u.role as Session['role'], name: u.name, email: u.email }, ws: await getWorkspace() };
 }

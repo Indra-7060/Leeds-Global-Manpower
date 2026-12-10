@@ -50,3 +50,11 @@ next-env.d.ts
 
 # uploaded contract files (encrypted) — never commit
 /storage
+
+# ── shared API (server/) and Vite websites (apps/) ──
+node_modules/
+/server/uploads/
+/apps/*/dist/
+/test-results/
+/playwright-report/
+*.local

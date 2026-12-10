@@ -1,0 +1,69 @@
+/**
+ * API client for one website. The short-lived access token lives only in memory; the refresh token is an HttpOnly cookie
+ * the browser sends to /api/<app>/auth/refresh. On a 401 the client refreshes once and retries.
+ */
+export class ApiError extends Error {
+  constructor(status, body) {
+    super(body?.error?.message || `Request failed (${status})`);
+    this.status = status; this.code = body?.error?.code; this.details = body?.error?.details; this.fields = body?.error?.details && typeof body.error.details === 'object' && !Array.isArray(body.error.details) ? body.error.details : {};
+  }
+}
+export function createApi(app, base = import.meta.env.VITE_API_URL || '') {
+  const prefix = `${base}/api/${app.toLowerCase()}`;
+  let token = null;
+  let refreshing = null;
+  const listeners = new Set();
+  const wsKey = `lgm-${app.toLowerCase()}-workspace`;
+  const api = {
+    app, prefix, base,
+    get token() { return token; },
+    setToken(t) { token = t; listeners.forEach((f) => f(t)); },
+    onToken(f) { listeners.add(f); return () => listeners.delete(f); },
+    get workspace() { return localStorage.getItem(wsKey) || ''; },
+    setWorkspace(w) { if (w) localStorage.setItem(wsKey, w); else localStorage.removeItem(wsKey); },
+    async refresh() {
+      refreshing ??= fetch(`${prefix}/auth/refresh`, { method: 'POST', credentials: 'include' })
+        .then(async (r) => { const b = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(r.status, b); api.setToken(b.accessToken); return b; })
+        .finally(() => { refreshing = null; });
+      return refreshing;
+    },
+    async request(method, path, body, { raw = false, retry = true } = {}) {
+      const headers = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      if (api.workspace) headers['X-Workspace'] = api.workspace;
+      const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+      if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
+      const r = await fetch(`${prefix}${path}`, { method, headers, credentials: 'include', body: body === undefined ? undefined : isForm ? body : JSON.stringify(body) });
+      if (r.status === 401 && retry && !path.startsWith('/auth/login') && !path.startsWith('/auth/refresh')) {
+        try { await api.refresh(); } catch { api.setToken(null); throw new ApiError(401, { error: { message: 'Your session has ended. Please sign in again.' } }); }
+        return api.request(method, path, body, { raw, retry: false });
+      }
+      if (raw) { if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => ({}))); return r; }
+      const data = r.status === 204 ? null : await r.json().catch(() => ({}));
+      if (!r.ok) throw new ApiError(r.status, data);
+      return data;
+    },
+    get: (p) => api.request('GET', p),
+    post: (p, b = {}) => api.request('POST', p, b),
+    put: (p, b = {}) => api.request('PUT', p, b),
+    del: (p) => api.request('DELETE', p),
+    upload: (p, form) => api.request('POST', p, form),
+    /** Authenticated download (CSV exports, files) → saves via a temporary link. */
+    async download(p, fallbackName = 'download') {
+      const r = await api.request('GET', p, undefined, { raw: true });
+      const name = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '')?.[1] || fallbackName;
+      const url = URL.createObjectURL(await r.blob());
+      const a = Object.assign(document.createElement('a'), { href: url, download: name });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    },
+    /** Opens a stored file in a new tab (blob URL, so the access token never appears in a URL). */
+    async openFile(fileId) {
+      const w = window.open('', '_blank');
+      const r = await api.request('GET', `/files/${fileId}`, undefined, { raw: true });
+      const url = URL.createObjectURL(await r.blob());
+      if (w) w.location.href = url; else window.location.href = url;
+    },
+  };
+  return api;
+}

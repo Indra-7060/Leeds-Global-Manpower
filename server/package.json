@@ -1,0 +1,49 @@
+{
+  "name": "lgm-api",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Shared REST + Socket.IO backend for the Leads Global Marketing CRM and Recruitment ERP websites (same MySQL database as the Next.js app).",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../.env --env-file-if-exists=.env src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "seed:crm": "tsx --env-file-if-exists=../.env --env-file-if-exists=.env src/seed.ts",
+    "import:legacy": "tsx --env-file-if-exists=../.env --env-file-if-exists=.env src/importLegacy.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "argon2": "^0.45.2",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "file-type": "^22.3.0",
+    "helmet": "^9.0.0",
+    "imapflow": "^2.12.2",
+    "jsonwebtoken": "^9.0.3",
+    "mailparser": "^3.15.4",
+    "mammoth": "^1.13.1",
+    "multer": "^2.5.0",
+    "socket.io": "^4.8.4",
+    "unpdf": "^3.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/mailparser": "^3.9.0",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^26.6.11",
+    "@types/supertest": "^7.2.1",
+    "socket.io-client": "^4.8.4",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

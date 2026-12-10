@@ -1,0 +1,220 @@
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+
+export const cx = (...a) => a.filter(Boolean).join(' ');
+
+// ───────── buttons & badges ─────────
+const BTN = {
+  primary: 'bg-primary text-white hover:bg-primary-d shadow-sm',
+  secondary: 'bg-white text-ink border border-line hover:bg-surface-2',
+  ghost: 'text-ink-2 hover:bg-black/5',
+  danger: 'bg-bad text-white hover:brightness-95',
+  gold: 'bg-gold text-white hover:brightness-95',
+};
+export function Button({ variant = 'primary', size = 'md', className, loading, children, ...p }) {
+  return (
+    <button {...p} disabled={p.disabled || loading}
+      className={cx('inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition disabled:cursor-not-allowed disabled:opacity-50', size === 'sm' ? 'px-3 py-1.5 text-sm' : size === 'lg' ? 'px-5 py-3 text-base' : 'px-4 py-2.5 text-[15px]', BTN[variant], className)}>
+      {loading && <Spinner className="h-4 w-4" />}{children}
+    </button>
+  );
+}
+const TONE = { gray: 'bg-surface-2 text-ink-2 ring-line', teal: 'bg-primary-l text-primary-d ring-primary/20', green: 'bg-ok-l text-ok ring-ok/20', amber: 'bg-warn-l text-warn ring-warn/20', red: 'bg-bad-l text-bad ring-bad/20', blue: 'bg-info-l text-info ring-info/20', gold: 'bg-gold-l text-gold ring-gold/30' };
+export const Badge = ({ tone = 'gray', children, className }) => <span className={cx('inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset', TONE[tone] || TONE.gray, className)}>{children}</span>;
+export const Spinner = ({ className = 'h-5 w-5' }) => <svg className={cx('animate-spin', className)} viewBox="0 0 24 24" fill="none" aria-hidden><circle cx="12" cy="12" r="10" stroke="currentColor" strokeOpacity=".25" strokeWidth="4" /><path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /></svg>;
+
+// ───────── layout pieces ─────────
+export const Card = ({ className, children, ...p }) => <div {...p} className={cx('rounded-[var(--radius-card)] border border-line bg-surface shadow-[0_1px_2px_rgba(16,39,42,.04),0_12px_32px_rgba(16,39,42,.05)]', className)}>{children}</div>;
+export const CardBody = ({ className, children }) => <div className={cx('p-4 sm:p-5', className)}>{children}</div>;
+export function PageHeader({ title, subtitle, actions, back }) {
+  return (
+    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        {back}
+        <h1 className="truncate text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+      </div>
+      {actions && <div className="no-print flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+export function Stat({ label, value, hint, tone = 'teal', onClick }) {
+  const bar = { teal: 'bg-primary', green: 'bg-ok', amber: 'bg-warn', red: 'bg-bad', blue: 'bg-info', gold: 'bg-gold' }[tone];
+  return (
+    <Card className={cx('relative overflow-hidden', onClick && 'cursor-pointer transition hover:-translate-y-0.5')} onClick={onClick}>
+      <span className={cx('absolute inset-y-0 left-0 w-1', bar)} />
+      <CardBody className="py-4">
+        <div className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</div>
+        <div className="mt-1 text-2xl font-bold text-ink sm:text-3xl">{value}</div>
+        {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
+      </CardBody>
+    </Card>
+  );
+}
+export const Empty = ({ title = 'Nothing here yet', children }) => (
+  <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
+    <div className="grid h-12 w-12 place-items-center rounded-full bg-primary-xl text-primary">◎</div>
+    <div className="font-semibold text-ink">{title}</div>
+    {children && <div className="max-w-sm text-sm text-muted">{children}</div>}
+  </div>
+);
+export const Loading = () => <div className="flex justify-center py-16 text-primary"><Spinner className="h-7 w-7" /></div>;
+export const ErrorBox = ({ error }) => (error ? <div role="alert" className="rounded-xl border border-bad/20 bg-bad-l px-4 py-3 text-sm text-bad">{error.message || String(error)}</div> : null);
+
+// ───────── form fields ─────────
+export function Field({ label, error, hint, required, children, className }) {
+  const id = useId();
+  const child = typeof children === 'function' ? children(id) : children;
+  return (
+    <div className={cx('flex flex-col gap-1.5', className)}>
+      {label && <label htmlFor={id} className="text-sm font-semibold text-ink-2">{label}{required && <span className="text-bad"> *</span>}</label>}
+      {child}
+      {error ? <span className="text-xs font-medium text-bad">{error}</span> : hint ? <span className="text-xs text-muted">{hint}</span> : null}
+    </div>
+  );
+}
+export const Input = ({ label, error, hint, required, className, ...p }) => <Field label={label} error={error} hint={hint} required={required} className={className}>{(id) => <input id={id} required={required} {...p} className={cx('field-input', error && 'border-bad')} />}</Field>;
+export const Textarea = ({ label, error, hint, required, className, rows = 3, ...p }) => <Field label={label} error={error} hint={hint} required={required} className={className}>{(id) => <textarea id={id} rows={rows} required={required} {...p} className={cx('field-input', error && 'border-bad')} />}</Field>;
+export function Select({ label, error, hint, required, className, options = [], placeholder, ...p }) {
+  return (
+    <Field label={label} error={error} hint={hint} required={required} className={className}>
+      {(id) => (
+        <select id={id} required={required} {...p} className={cx('field-input pr-8', error && 'border-bad')}>
+          {placeholder !== undefined && <option value="">{placeholder}</option>}
+          {options.map((o) => { const [v, l] = Array.isArray(o) ? o : typeof o === 'object' ? [o.value, o.label] : [o, o]; return <option key={v} value={v}>{l}</option>; })}
+        </select>
+      )}
+    </Field>
+  );
+}
+export const Checkbox = ({ label, ...p }) => <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-ink-2"><input type="checkbox" className="h-4 w-4 rounded border-line accent-[var(--color-primary)]" {...p} />{label}</label>;
+/** Small hook for controlled forms: values, set(name)(event|value), field errors from the API. */
+export function useForm(initial) {
+  const [values, setValues] = useState(initial);
+  const [errors, setErrors] = useState({});
+  const set = useCallback((name) => (e) => { const v = e && e.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e; setValues((s) => ({ ...s, [name]: v })); setErrors((x) => ({ ...x, [name]: undefined })); }, []);
+  return { values, setValues, errors, setErrors, set, bind: (name) => ({ name, value: values[name] ?? '', onChange: set(name), error: errors[name] }) };
+}
+
+// ───────── modal / drawer ─────────
+export function Modal({ open, onClose, title, children, footer, wide }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const k = (e) => e.key === 'Escape' && onClose?.();
+    document.addEventListener('keydown', k);
+    document.body.style.overflow = 'hidden';
+    ref.current?.querySelector('input,select,textarea,button')?.focus();
+    return () => { document.removeEventListener('keydown', k); document.body.style.overflow = ''; };
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className={cx('flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-surface shadow-2xl sm:rounded-3xl', wide ? 'sm:max-w-4xl' : 'sm:max-w-lg')}>
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+          <h2 className="text-lg font-bold">{title}</h2>
+          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-black/5" aria-label="Close">✕</button>
+        </div>
+        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+export function Tabs({ tabs, value, onChange }) {
+  return (
+    <div className="no-print -mx-1 mb-4 flex gap-1 overflow-x-auto px-1 pb-1">
+      {tabs.map((t) => { const [k, l, n] = Array.isArray(t) ? t : [t, t]; return (
+        <button key={k} onClick={() => onChange(k)} className={cx('whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition', value === k ? 'bg-ink text-white' : 'bg-white text-ink-2 ring-1 ring-line hover:bg-surface-2')}>
+          {l}{n !== undefined && <span className={cx('ml-2 rounded-full px-1.5 text-xs', value === k ? 'bg-white/20' : 'bg-surface-2')}>{n}</span>}
+        </button>); })}
+    </div>
+  );
+}
+
+// ───────── responsive data table (table on md+, cards on phones) ─────────
+export function DataTable({ columns, rows, onRowClick, empty = 'No records', keyField = 'id', footer }) {
+  if (!rows?.length) return <Card><Empty title={empty} /></Card>;
+  return (
+    <Card className="overflow-hidden">
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-surface-2 text-xs uppercase tracking-wide text-muted">
+            <tr>{columns.map((c) => <th key={c.key} className={cx('px-4 py-3 font-semibold', c.align === 'right' && 'text-right', c.className)}>{c.label}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((r) => (
+              <tr key={r[keyField]} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cx(onRowClick && 'cursor-pointer hover:bg-primary-xl/60')}>
+                {columns.map((c) => <td key={c.key} className={cx('px-4 py-3 align-top', c.align === 'right' && 'text-right tabular-nums', c.className)}>{c.render ? c.render(r) : r[c.key] ?? '—'}</td>)}
+              </tr>
+            ))}
+          </tbody>
+          {footer && <tfoot className="bg-surface-2 font-semibold">{footer}</tfoot>}
+        </table>
+      </div>
+      <ul className="divide-y divide-line md:hidden">
+        {rows.map((r) => (
+          <li key={r[keyField]} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cx('px-4 py-3', onRowClick && 'active:bg-primary-xl')}>
+            {columns.filter((c) => !c.hideMobile).map((c, i) => (
+              <div key={c.key} className={cx('flex justify-between gap-3 py-0.5', i === 0 ? 'text-[15px] font-semibold text-ink' : 'text-sm')}>
+                {i > 0 && <span className="shrink-0 text-muted">{c.label}</span>}
+                <span className={cx('min-w-0', i > 0 && 'text-right')}>{c.render ? c.render(r) : r[c.key] ?? '—'}</span>
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+export function Pager({ page, pages, total, onPage }) {
+  if (!pages || pages <= 1) return total ? <div className="mt-3 text-xs text-muted">{total} record(s)</div> : null;
+  return (
+    <div className="no-print mt-3 flex items-center justify-between text-sm">
+      <span className="text-muted">{total} records · page {page} of {pages}</span>
+      <div className="flex gap-2"><Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</Button><Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</Button></div>
+    </div>
+  );
+}
+export const DL = ({ items }) => (
+  <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+    {items.filter(Boolean).map(([k, v]) => <div key={k} className="min-w-0"><dt className="text-xs font-semibold uppercase tracking-wide text-muted">{k}</dt><dd className="mt-0.5 break-words text-[15px] text-ink">{v === '' || v === null || v === undefined ? '—' : v}</dd></div>)}
+  </dl>
+);
+
+// ───────── toasts & confirm ─────────
+const ToastCtx = createContext(null);
+export function ToastProvider({ children }) {
+  const [items, setItems] = useState([]);
+  const push = useCallback((msg, tone = 'ok') => { const id = Math.random(); setItems((s) => [...s, { id, msg, tone }]); setTimeout(() => setItems((s) => s.filter((x) => x.id !== id)), tone === 'bad' ? 6000 : 3500); }, []);
+  const api = useCallback(Object.assign((m) => push(m, 'ok'), { error: (e) => push(e?.message || String(e), 'bad'), info: (m) => push(m, 'info') }), [push]);
+  return (
+    <ToastCtx.Provider value={api}>
+      {children}
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6" aria-live="polite">
+        {items.map((t) => <div key={t.id} className={cx('pointer-events-auto max-w-md rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-lg', t.tone === 'bad' ? 'bg-bad' : t.tone === 'info' ? 'bg-ink' : 'bg-primary-d')}>{t.msg}</div>)}
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+export const useToast = () => useContext(ToastCtx);
+/** Generic async loader: { data, error, loading, reload }. */
+export function useLoad(fn, deps = []) {
+  const [state, setState] = useState({ data: null, error: null, loading: true });
+  const seq = useRef(0);
+  const reload = useCallback(async () => {
+    const n = ++seq.current;
+    setState((s) => ({ ...s, loading: true, error: null }));
+    try { const data = await fn(); if (n === seq.current) setState({ data, error: null, loading: false }); }
+    catch (error) { if (n === seq.current) setState((s) => ({ ...s, error, loading: false })); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => { reload(); }, [reload]);
+  return { ...state, reload, setData: (d) => setState((s) => ({ ...s, data: typeof d === 'function' ? d(s.data) : d })) };
+}
+/** Browser geolocation (optional; never blocks the action). */
+export function getPosition(timeout = 6000) {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve({});
+    navigator.geolocation.getCurrentPosition((p) => resolve({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }), () => resolve({}), { timeout, maximumAge: 60000, enableHighAccuracy: true });
+  });
+}

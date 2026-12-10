@@ -1,0 +1,35 @@
+/* Shared design tokens — same palette as the existing Next.js app (src/app/globals.css). */
+@theme {
+  --color-bg: #efece4;
+  --color-surface: #ffffff;
+  --color-surface-2: #f8f6f0;
+  --color-ink: #10272a;
+  --color-ink-2: #38494d;
+  --color-muted: #6c7c7f;
+  --color-line: #e4dfd3;
+  --color-primary: #0d6b66;
+  --color-primary-d: #09504c;
+  --color-primary-l: #dcefec;
+  --color-primary-xl: #eef7f6;
+  --color-gold: #c4902a;
+  --color-gold-l: #fbf0d6;
+  --color-ok: #1c8a58;
+  --color-ok-l: #e0f3e9;
+  --color-warn: #a96a0a;
+  --color-warn-l: #fdf0d6;
+  --color-bad: #b53a3a;
+  --color-bad-l: #fbe8e8;
+  --color-info: #2b6cb0;
+  --color-info-l: #e4eefa;
+  --font-sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --radius-card: 18px;
+}
+html { -webkit-text-size-adjust: 100%; }
+body { @apply bg-bg text-ink font-sans antialiased; }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.field-input { @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[15px] text-ink placeholder:text-muted/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-surface-2 disabled:text-muted; }
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+  .print-full { width: 100% !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; border: 0 !important; }
+}

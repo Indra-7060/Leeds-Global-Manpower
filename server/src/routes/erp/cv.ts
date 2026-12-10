@@ -1,0 +1,136 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../../db';
+import { parse, reqStr, optStr, optEmail, optDate, optId, reqInt } from '../../lib/validate';
+import { intId, paging, paged } from '../../lib/http';
+import { dateOnly } from '../../lib/dates';
+import { badRequest, notFound, conflict } from '../../lib/errors';
+import { upload, saveUpload } from '../../services/files';
+import { importEmail, splitMbox } from '../../services/emailImport';
+import { syncMailbox, mailboxStatus } from '../../services/imap';
+import { attachmentText, guessFields } from '../../services/extract';
+import { createCandidate } from '../../services/process';
+import { nextCode } from '../../services/numbering';
+import { audit } from '../../services/audit';
+import { emitApp } from '../../services/sockets';
+
+/** Step 4 — CV intake (existing cv_intake_items table) with e-mail extraction, and CV submissions to clients. */
+const r = Router();
+r.get('/intake', async (req, res) => {
+  const q = parse(z.object({ status: optStr(30), q: optStr(100) }), req.query);
+  const p = paging(req.query);
+  const where: any = { workspace: req.ws, status: q.status ?? undefined };
+  if (q.q) where.OR = [{ filename: { contains: q.q } }, { fullName: { contains: q.q } }, { passportNo: { contains: q.q } }, { emailFrom: { contains: q.q } }];
+  const [items, total] = await Promise.all([
+    prisma.cvIntakeItem.findMany({ where, orderBy: { receivedAt: 'desc' }, skip: p.skip, take: p.take, include: { documents: { select: { fileId: true } }, candidates: { select: { id: true, code: true } } } }),
+    prisma.cvIntakeItem.count({ where }),
+  ]);
+  res.json(paged(items, total, p));
+});
+r.get('/mailbox', async (_req, res) => res.json(await mailboxStatus()));
+r.post('/mailbox/sync', async (req, res) => {
+  const out = await syncMailbox(req.ws, req.user.id).catch((e) => { throw badRequest(e.message); });
+  await audit(req, 'CV_MAILBOX_SYNC', 'cv_inbox', null, `Mailbox sync: ${out.created} CV(s) from ${out.messages} message(s)`);
+  emitApp('ERP', 'cv:changed', {});
+  res.json(out);
+});
+/** Upload .eml / .mbox files exported from any e-mail program; CV attachments are extracted for review. */
+r.post('/intake/email', upload.array('files', 10), async (req, res) => {
+  const files = (req.files as Express.Multer.File[]) || [];
+  if (!files.length) throw badRequest('Choose .eml or .mbox files');
+  const total = { messages: 0, created: 0, duplicates: 0, skipped: 0, errors: [] as string[] };
+  for (const f of files) {
+    if (!/\.(eml|mbox|mbx)$/i.test(f.originalname)) { total.errors.push(`${f.originalname}: not an .eml/.mbox file`); continue; }
+    const msgs = /\.eml$/i.test(f.originalname) ? [f.buffer] : splitMbox(f.buffer);
+    for (const m of msgs) {
+      const r1 = await importEmail(m, req.ws, req.user.id).catch((e) => ({ created: 0, duplicates: 0, skipped: 0, errors: [`${f.originalname}: ${e.message}`] }));
+      total.messages++; total.created += r1.created; total.duplicates += r1.duplicates; total.skipped += r1.skipped; total.errors.push(...r1.errors);
+    }
+  }
+  await audit(req, 'CV_EMAIL_IMPORT', 'cv_inbox', null, `E-mail import: ${total.created} CV(s), ${total.duplicates} duplicate(s)`);
+  emitApp('ERP', 'cv:changed', {});
+  res.status(201).json(total);
+});
+/** Direct CV upload (PDF/Word/image) — same review flow. */
+r.post('/intake/files', upload.array('files', 10), async (req, res) => {
+  const files = (req.files as Express.Multer.File[]) || [];
+  if (!files.length) throw badRequest('Choose CV files');
+  const created: any[] = [];
+  for (const f of files) {
+    const file = await saveUpload(f, req.ws, req.user.id);
+    const g = guessFields(await attachmentText(f.buffer, file.mime), file.originalName);
+    const item = await prisma.cvIntakeItem.create({ data: { workspace: req.ws, filename: file.originalName, size: file.size, type: file.originalName.split('.').pop()!.slice(0, 10).toLowerCase(), source: String(req.body?.source || 'Direct upload').slice(0, 30), status: 'Needs review', extractedEmail: g.email, extractedPhone: g.phone, fullName: g.fullName, passportNo: g.passportNo, nationality: g.nationality, position: g.position, experience: g.experience, extracted: g, importedById: req.user.id, agency: String(req.body?.agency || '').slice(0, 190) } });
+    await prisma.document.create({ data: { workspace: req.ws, category: 'CV', title: file.originalName, fileId: file.id, cvIntakeId: item.id, uploadedById: req.user.id } });
+    created.push(item);
+  }
+  emitApp('ERP', 'cv:changed', {});
+  res.status(201).json(created);
+});
+r.put('/intake/:id', async (req, res) => {
+  const it = await prisma.cvIntakeItem.findFirst({ where: { id: intId(req.params.id), workspace: req.ws } });
+  if (!it) throw notFound('CV not found');
+  const x = parse(z.object({ fullName: optStr(160), passportNo: optStr(30), nationality: optStr(80), position: optStr(120), experience: optStr(160), extractedEmail: optStr(190), extractedPhone: optStr(40), status: z.enum(['Needs review', 'Reviewed', 'Ignored']).optional(), note: optStr(190), agency: optStr(190) }), req.body);
+  res.json(await prisma.cvIntakeItem.update({ where: { id: it.id }, data: { ...(x as any), reviewedAt: new Date() } }));
+});
+/** Reviewed CV → candidate for an order (company comes from the order). Duplicate passport/name is refused. */
+r.post('/intake/:id/candidate', async (req, res) => {
+  const it = await prisma.cvIntakeItem.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: { documents: true } });
+  if (!it) throw notFound('CV not found');
+  if (it.status === 'Candidate created') throw conflict('A candidate was already created from this CV');
+  const x = parse(z.object({ orderId: reqInt(1), name: reqStr(160), passport: optStr(30), country: reqStr(60), trade: optStr(190), agency: optStr(190), phone: optStr(40), email: optEmail(), nationality: optStr(80), dateOfBirth: optDate(), passportExpiry: optDate(), experience: optStr(160) }), req.body);
+  const order = await prisma.order.findFirst({ where: { id: x.orderId, workspace: req.ws }, include: { client: true } });
+  if (!order) throw notFound('Order not found');
+  const c = await prisma.$transaction(async (tx) => {
+    const c = await createCandidate(tx, req.ws, req.user.role, req.user.id, { name: x.name, passport: x.passport, clientId: order.clientId, clientName: order.client.name, orderId: order.id, country: x.country, trade: x.trade || order.trade, agency: x.agency || it.agency, phone: x.phone, email: x.email, nationality: x.nationality, dateOfBirth: dateOnly(x.dateOfBirth), passportExpiry: dateOnly(x.passportExpiry), experience: x.experience, cvIntakeId: it.id });
+    for (const d of it.documents) await tx.document.create({ data: { workspace: req.ws, category: d.category, title: d.title, fileId: d.fileId, candidateId: c.id, uploadedById: req.user.id } });
+    await tx.cvIntakeItem.update({ where: { id: it.id }, data: { status: 'Candidate created', client: order.client.name, country: x.country, reviewedAt: new Date() } });
+    return c;
+  });
+  await audit(req, 'CANDIDATE_FROM_CV', 'candidates', c.id, `Candidate ${c.code} ${c.name} created from CV for ${order.code}`, { code: c.code, client: order.client.name });
+  emitApp('ERP', 'candidate:changed', { id: c.id }); emitApp('ERP', 'cv:changed', {});
+  res.status(201).json(c);
+});
+
+// CV submissions to the client (a batch of candidates for one order) with the client's decision per candidate.
+r.get('/submissions', async (req, res) => {
+  const q = parse(z.object({ orderId: optId() }), req.query);
+  res.json(await prisma.cvSubmission.findMany({ where: { workspace: req.ws, orderId: q.orderId ?? undefined }, orderBy: { submittedAt: 'desc' }, take: 300, include: { order: { select: { id: true, code: true, trade: true } }, client: { select: { name: true } }, items: { include: { candidate: { select: { id: true, code: true, name: true, status: true } } } } } }));
+});
+r.post('/submissions', async (req, res) => {
+  const x = parse(z.object({ orderId: reqInt(1), candidateIds: z.array(z.coerce.number().int().min(1)).min(1, 'Choose candidates').max(500), method: optStr(20), notes: optStr(2000), submittedAt: optDate() }), req.body);
+  const order = await prisma.order.findFirst({ where: { id: x.orderId, workspace: req.ws } });
+  if (!order) throw notFound('Order not found');
+  const cands = await prisma.candidate.findMany({ where: { id: { in: x.candidateIds }, workspace: req.ws, orderId: order.id } });
+  if (cands.length !== new Set(x.candidateIds).size) throw badRequest('All candidates must belong to this order');
+  const s = await prisma.$transaction(async (tx) => {
+    const code = await nextCode(tx, req.ws, 'cvsubmission', 'CS', (c) => tx.cvSubmission.findUnique({ where: { workspace_code: { workspace: req.ws, code: c } } }));
+    const s = await tx.cvSubmission.create({ data: { workspace: req.ws, code, orderId: order.id, clientId: order.clientId, method: x.method || 'Email', notes: x.notes ?? '', submittedAt: x.submittedAt ? dateOnly(x.submittedAt)! : new Date(), createdById: req.user.id } });
+    for (const c of cands) {
+      await tx.cvSubmissionItem.create({ data: { submissionId: s.id, candidateId: c.id } });
+      if (c.status === 'CV Submitted') { await tx.candidate.update({ where: { id: c.id }, data: { status: 'Client Review' } }); await tx.candidateStage.create({ data: { candidateId: c.id, stage: 'Client Review', byRole: req.user.role.slice(0, 20), userId: req.user.id, detail: `CV sent in ${code}` } }); }
+    }
+    return s;
+  });
+  await audit(req, 'CV_SUBMITTED', 'orders', order.id, `${cands.length} CV(s) submitted to client for ${order.code} (${s.code})`, { code: order.code });
+  emitApp('ERP', 'candidate:changed', {});
+  res.status(201).json(s);
+});
+r.put('/submissions/:id/items/:itemId', async (req, res) => {
+  const s = await prisma.cvSubmission.findFirst({ where: { id: intId(req.params.id), workspace: req.ws } });
+  if (!s) throw notFound('Submission not found');
+  const x = parse(z.object({ decision: z.enum(['PENDING', 'SHORTLISTED', 'REJECTED']), note: optStr(190) }), req.body);
+  const it = await prisma.cvSubmissionItem.findFirst({ where: { id: intId(req.params.itemId), submissionId: s.id }, include: { candidate: true } });
+  if (!it) throw notFound('Item not found');
+  await prisma.$transaction(async (tx) => {
+    await tx.cvSubmissionItem.update({ where: { id: it.id }, data: { decision: x.decision, note: x.note ?? '' } });
+    await tx.cvSubmission.update({ where: { id: s.id }, data: { status: 'FEEDBACK' } });
+    // Client rejection at CV stage uses the existing reject rule (only from CV Submitted / Client Review / Interview).
+    if (x.decision === 'REJECTED' && ['CV Submitted', 'Client Review', 'Interview'].includes(it.candidate.status)) {
+      await tx.candidate.update({ where: { id: it.candidateId }, data: { status: 'Rejected' } });
+      await tx.candidateStage.create({ data: { candidateId: it.candidateId, stage: 'Rejected', byRole: req.user.role.slice(0, 20), userId: req.user.id, detail: `Rejected by client at CV stage (${s.code})` } });
+    }
+  });
+  emitApp('ERP', 'candidate:changed', { id: it.candidateId });
+  res.json({ ok: true });
+});
+export default r;

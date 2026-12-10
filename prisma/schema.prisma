@@ -28,8 +28,34 @@ model User {
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
 
+  // ── CRM / shared-backend additions (2026-12, all optional) ──
+  username           String?   @unique @db.VarChar(50)
+  phone              String    @default("") @db.VarChar(40)
+  executiveNo        Int?      @unique // marketing executive slot 1–10
+  placeholder        Boolean   @default(false) // reserved executive slot, details still to come from the client
+  territory          String    @default("") @db.VarChar(120)
+  notes              String?   @db.Text
+  mustChangePassword Boolean   @default(false)
+  failedLogins       Int       @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+
   activity ActivityLog[]
   tasks    Task[]
+
+  refreshSessions   RefreshSession[]
+  resetTokens       PasswordResetToken[]
+  notifications     Notification[]
+  attendance        Attendance[]
+  crmVisits         Visit[]              @relation("VisitUser")
+  followUps         FollowUp[]           @relation("FollowUpAssignee")
+  leads             Lead[]               @relation("LeadExecutive")
+  conversions       LeadConversion[]
+  transferEvents    LeadTransferEvent[]
+  clientsCreated    Client[]             @relation("ClientCreator")
+  clientsAssigned   Client[]             @relation("ClientAssignee")
+  filesUploaded     FileObject[]
+  documentsVerified Document[]           @relation("DocumentVerifier")
 
   @@map("users")
 }
@@ -55,6 +81,11 @@ model ActivityLog {
   recordCode String   @default("") @db.VarChar(40)
   client     String   @default("")
   text       String   @db.Text
+
+  action     String   @default("") @db.VarChar(60) // machine-readable action (shared backend)
+  app        String   @default("") @db.VarChar(5) // CRM | ERP | "" (Next.js app)
+  entityId   String   @default("") @db.VarChar(40)
+  ip         String   @default("") @db.VarChar(64)
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
@@ -91,6 +122,33 @@ model Client {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  // ── shared company record (Marketing CRM + Recruitment ERP) ──
+  industry            String   @default("") @db.VarChar(120)
+  address             String   @default("")
+  city                String   @default("") @db.VarChar(100)
+  country             String   @default("") @db.VarChar(80)
+  phone               String   @default("") @db.VarChar(40)
+  email               String   @default("") @db.VarChar(190)
+  website             String   @default("") @db.VarChar(190)
+  crNo                String   @default("") @db.VarChar(60)
+  notes               String?  @db.Text
+  crmStatus           String   @default("") @db.VarChar(40) // latest marketing visit outcome
+  source              String   @default("") @db.VarChar(20) // Marketing | Direct | Referral …
+  isRecruitmentClient Boolean  @default(true) // false = marketing prospect not yet handed to recruitment
+  createdById         Int?
+  assignedToId        Int?
+
+  createdBy    User?           @relation("ClientCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  assignedTo   User?           @relation("ClientAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  contacts     ClientContact[]
+  followUps    FollowUp[]
+  leads        Lead[]
+  requirements LeadRequirement[]
+  visaQuotas   VisaQuota[]
+  submissions  CvSubmission[]
+  agencyOrders AgencyOrder[]
+  documents    Document[]
+  conversions  LeadConversion[]
   visits       Visit[]
   demands      DemandLetter[]
   orders       Order[]
@@ -103,6 +161,7 @@ model Client {
   contracts    Contract[]
 
   @@unique([workspace, nameKey])
+  @@index([workspace, isRecruitmentClient])
   @@map("clients")
 }
 
@@ -119,9 +178,37 @@ model Visit {
   notes         String   @default("") @db.VarChar(2000)
   createdAt     DateTime @default(now())
 
-  client Client @relation(fields: [clientId], references: [id])
+  // ── Marketing CRM visit check-in / check-out ──
+  userId               Int?
+  contactId            Int?
+  status               String    @default("COMPLETED") @db.VarChar(12) // IN_PROGRESS | COMPLETED | CANCELLED
+  checkInAt            DateTime?
+  checkOutAt           DateTime?
+  purpose              String    @default("") @db.VarChar(80)
+  personMet            String    @default("") @db.VarChar(120)
+  personMetDesignation String    @default("") @db.VarChar(120)
+  personMetPhone       String    @default("") @db.VarChar(40)
+  personMetEmail       String    @default("") @db.VarChar(190)
+  discussion           String?   @db.Text
+  followUpRemarks      String?   @db.Text
+  location             String    @default("")
+  checkInLat           Decimal?  @db.Decimal(9, 6)
+  checkInLng           Decimal?  @db.Decimal(9, 6)
+  checkOutLat          Decimal?  @db.Decimal(9, 6)
+  checkOutLng          Decimal?  @db.Decimal(9, 6)
+  updatedAt            DateTime  @default(now()) @updatedAt
+
+  client       Client            @relation(fields: [clientId], references: [id])
+  user         User?             @relation("VisitUser", fields: [userId], references: [id], onDelete: SetNull)
+  contactRef   ClientContact?    @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  followUps    FollowUp[]
+  requirements LeadRequirement[]
+  leads        Lead[]
+  documents    Document[]
 
   @@index([workspace, date])
+  @@index([userId, date])
+  @@index([status])
   @@map("visits")
 }
 
@@ -165,6 +252,33 @@ model Order {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  // ── order details from the Recruitment ERP website ──
+  leadId                Int?
+  title                 String    @default("")
+  workCountry           String    @default("") @db.VarChar(80)
+  jobLocation           String    @default("") @db.VarChar(120)
+  gender                String    @default("") @db.VarChar(10)
+  ageRange              String    @default("") @db.VarChar(20)
+  experience            String    @default("") @db.VarChar(160)
+  salary                Decimal?  @db.Decimal(14, 2)
+  foodAllowance         Decimal?  @db.Decimal(14, 2)
+  accommodation         String    @default("") @db.VarChar(120)
+  transport             String    @default("") @db.VarChar(120)
+  otherAllowances       String    @default("")
+  contractYears         Decimal?  @db.Decimal(4, 1)
+  workingHours          String    @default("") @db.VarChar(60)
+  interviewMode         String    @default("") @db.VarChar(10) // ONLINE | DIRECT | CV_ONLY
+  interviewRequirements String?   @db.Text
+  agencyId              Int?
+  ratePerHead           Decimal?  @db.Decimal(14, 2)
+  revenueTrigger        String    @default("DEPLOYED") @db.VarChar(12) // SELECTED | ARRIVED | DEPLOYED
+  qvcFee                Decimal?  @db.Decimal(14, 2)
+  visaFee               Decimal?  @db.Decimal(14, 2)
+  qvcPayer              String    @default("") @db.VarChar(20)
+  visaPayer             String    @default("") @db.VarChar(20)
+  orderDate             DateTime? @db.Date
+  notes                 String?   @db.Text
+
   client        Client              @relation(fields: [clientId], references: [id])
   candidates    Candidate[]
   allocations   AgencyAllocation[]
@@ -172,6 +286,15 @@ model Order {
   serviceTerms  ServiceFeeTerm[]
   contracts     Contract[]
   allocationsV8 FinanceAllocation[]
+  lead          Lead?             @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  agencyRef     Agency?           @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+  requirement   LeadRequirement?
+  visaQuotas    VisaQuota[]
+  submissions   CvSubmission[]
+  interviewsV2  Interview[]
+  agencyOrders  AgencyOrder[]
+  documents     Document[]
+  financeLinks  FinanceEntry[]
 
   @@unique([workspace, code])
   @@index([workspace, importKey])
@@ -217,6 +340,15 @@ model Candidate {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
+  // ── candidate contact & identity details (Recruitment ERP website) ──
+  phone          String    @default("") @db.VarChar(40)
+  email          String    @default("") @db.VarChar(190)
+  nationality    String    @default("") @db.VarChar(80)
+  dateOfBirth    DateTime? @db.Date
+  passportExpiry DateTime? @db.Date
+  experience     String    @default("") @db.VarChar(160)
+  cvIntakeId     Int?
+
   client           Client              @relation(fields: [clientId], references: [id])
   order            Order?              @relation(fields: [orderId], references: [id], onDelete: SetNull)
   history          CandidateStage[]
@@ -224,6 +356,10 @@ model Candidate {
   warranties       WarrantyCase[]
   interviewEntries InterviewEntry[]
   allocationsV8    FinanceAllocation[]
+  process          CandidateProcess?
+  documents        Document[]
+  submissionItems  CvSubmissionItem[]
+  cvIntake         CvIntakeItem?       @relation("IntakeCandidate", fields: [cvIntakeId], references: [id], onDelete: SetNull)
 
   @@unique([workspace, code])
   @@unique([workspace, dupKey])
@@ -238,6 +374,9 @@ model CandidateStage {
   stage       String   @db.VarChar(40)
   at          DateTime @default(now())
   byRole      String   @default("") @db.VarChar(20)
+
+  userId      Int?
+  detail      String?  @db.Text
 
   candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
 
@@ -256,8 +395,28 @@ model Interview {
   status     String    @default("Scheduled") @db.VarChar(20)
   createdAt  DateTime  @default(now())
 
+  // ── online / direct interview details ──
+  orderId        Int?
+  type           String    @default("") @db.VarChar(10) // ONLINE | DIRECT
+  time           String    @default("") @db.VarChar(5)
+  platform       String    @default("") @db.VarChar(60)
+  meetingLink    String    @default("") @db.VarChar(500)
+  interviewer    String    @default("") @db.VarChar(160)
+  city           String    @default("") @db.VarChar(80)
+  venue          String    @default("") @db.VarChar(190)
+  assignedToId   Int?
+  assignedPerson String    @default("") @db.VarChar(120)
+  travelFrom     DateTime? @db.Date
+  travelTo       DateTime? @db.Date
+  travelCost     Decimal?  @db.Decimal(14, 2)
+  otherExpenses  Decimal?  @db.Decimal(14, 2)
+  feedback       String?   @db.Text
+  notes          String?   @db.Text
+  updatedAt      DateTime  @default(now()) @updatedAt
+
   client  Client           @relation(fields: [clientId], references: [id])
   entries InterviewEntry[]
+  order   Order?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([workspace, date])
   @@map("interviews")
@@ -273,6 +432,12 @@ model TravelRecord {
   driverPhone String   @default("")
   step        String   @default("Pending") @db.VarChar(30)
   createdAt   DateTime @default(now())
+
+  airline       String    @default("") @db.VarChar(80)
+  pnr           String    @default("") @db.VarChar(20)
+  route         String    @default("") @db.VarChar(80)
+  departureDate DateTime? @db.Date
+  arrivalDate   DateTime? @db.Date
 
   candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
 
@@ -368,10 +533,20 @@ model FinanceEntry {
   sourceRow  Int?
   createdAt  DateTime @default(now())
 
+  // ── links used by agency-order payments and order costs ──
+  agencyOrderId Int?
+  orderId       Int?
+  method        String   @default("") @db.VarChar(30)
+  status        String   @default("COMPLETED") @db.VarChar(12) // COMPLETED | PENDING | CANCELLED
+  createdById   Int?
+
   allocations FinanceAllocation[]
+  agencyOrder AgencyOrder?        @relation(fields: [agencyOrderId], references: [id], onDelete: Restrict)
+  orderRefV2  Order?              @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([workspace, date])
   @@index([workspace, importKey])
+  @@index([agencyOrderId])
   @@map("finance_entries")
 }
 
@@ -391,6 +566,22 @@ model CvIntakeItem {
   extractedPhone String   @default("")
   preview        String   @default("") @db.VarChar(2000)
   receivedAt     DateTime @default(now())
+
+  // ── e-mail extraction & review ──
+  messageId    String?  @unique @db.VarChar(255)
+  emailFrom    String   @default("") @db.VarChar(190)
+  emailSubject String   @default("")
+  fullName     String   @default("") @db.VarChar(160)
+  passportNo   String   @default("") @db.VarChar(30)
+  nationality  String   @default("") @db.VarChar(80)
+  position     String   @default("") @db.VarChar(120)
+  experience   String   @default("") @db.VarChar(160)
+  extracted    Json?
+  importedById Int?
+  reviewedAt   DateTime?
+
+  candidates Candidate[] @relation("IntakeCandidate")
+  documents  Document[]
 
   @@index([workspace, filename, size])
   @@map("cv_intake_items")
@@ -677,6 +868,8 @@ model InterviewEntry {
   note        String   @default("")
   createdAt   DateTime @default(now())
 
+  salaryOffered Decimal? @db.Decimal(14, 2)
+
   interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
   candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
 
@@ -696,6 +889,9 @@ model Agency {
   email     String   @default("")
   notes     String   @default("")
   createdAt DateTime @default(now())
+
+  orders       Order[]
+  agencyOrders AgencyOrder[]
 
   @@unique([workspace, nameKey])
   @@map("agencies")
@@ -733,4 +929,410 @@ model RoleAccess {
 
   @@unique([role, module])
   @@map("role_access")
+}
+
+// ───────────────────────── 2026-12: shared Express backend (Marketing CRM + Recruitment ERP websites) ─────────────────────────
+// Added by an ADDITIVE migration only: new tables + optional columns. Nothing existing is renamed or dropped,
+// so the Next.js app keeps working on the same database while screens are moved over module by module.
+
+/// Rotating refresh tokens for the CRM / ERP websites (only a SHA-256 hash is stored). Reuse of a rotated token revokes the whole family.
+model RefreshSession {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  app        String    @db.VarChar(5) // CRM | ERP
+  tokenHash  String    @unique @db.VarChar(64)
+  family     String    @db.VarChar(36)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy Int?
+  userAgent  String    @default("") @db.VarChar(255)
+  ip         String    @default("") @db.VarChar(64)
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([family])
+  @@map("refresh_sessions")
+}
+
+/// One-time password-reset tokens issued by an administrator (no e-mail is sent; hash only).
+model PasswordResetToken {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  tokenHash   String    @unique @db.VarChar(64)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdById Int?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+model Notification {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  app       String    @db.VarChar(5)
+  type      String    @db.VarChar(40)
+  title     String
+  body      String?   @db.Text
+  link      String    @default("") @db.VarChar(255)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// OFFICE attendance of marketing executives (separate from company-visit check-in/out).
+model Attendance {
+  id          Int       @id @default(autoincrement())
+  workspace   String    @db.VarChar(10)
+  userId      Int
+  workDate    DateTime  @db.Date
+  checkInAt   DateTime?
+  checkOutAt  DateTime?
+  checkInLat  Decimal?  @db.Decimal(9, 6)
+  checkInLng  Decimal?  @db.Decimal(9, 6)
+  checkOutLat Decimal?  @db.Decimal(9, 6)
+  checkOutLng Decimal?  @db.Decimal(9, 6)
+  status      String    @default("PRESENT") @db.VarChar(12) // PRESENT | LEAVE | ABSENT
+  notes       String    @default("")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workDate])
+  @@index([workspace, workDate])
+  @@map("crm_attendance")
+}
+
+model ClientContact {
+  id          Int      @id @default(autoincrement())
+  workspace   String   @db.VarChar(10)
+  clientId    Int
+  name        String
+  designation String   @default("") @db.VarChar(120)
+  phone       String   @default("") @db.VarChar(40)
+  email       String   @default("") @db.VarChar(190)
+  isPrimary   Boolean  @default(false)
+  notes       String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  client Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  visits Visit[]
+
+  @@index([clientId])
+  @@map("client_contacts")
+}
+
+/// Follow-up reminders (persistent; the reminder job notifies when dueAt passes).
+model FollowUp {
+  id           Int       @id @default(autoincrement())
+  workspace    String    @db.VarChar(10)
+  clientId     Int
+  visitId      Int?
+  assignedToId Int?
+  scheduleType String    @db.VarChar(20) // DAYS_2 | WEEK_1 | MONTH_1..4 | CUSTOM | NOT_AVAILABLE
+  dueAt        DateTime?
+  status       String    @default("PENDING") @db.VarChar(12) // PENDING | SNOOZED | COMPLETED | CANCELLED
+  note         String    @default("") @db.VarChar(2000)
+  outcome      String    @default("") @db.VarChar(2000)
+  completedAt  DateTime?
+  notifiedAt   DateTime?
+  createdById  Int?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  client     Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  visit      Visit? @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  assignedTo User?  @relation("FollowUpAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([status, dueAt])
+  @@index([assignedToId, status])
+  @@index([workspace, clientId])
+  @@map("crm_follow_ups")
+}
+
+/// A manpower lead raised by marketing. Sent to the Recruitment ERP, where it is converted into one order per requirement.
+model Lead {
+  id             Int       @id @default(autoincrement())
+  workspace      String    @db.VarChar(10)
+  code           String    @db.VarChar(20) // LD-2026-00001
+  clientId       Int
+  visitId        Int?
+  executiveId    Int?
+  title          String    @default("")
+  notes          String?   @db.Text
+  transferStatus String    @default("NOT_SENT") @db.VarChar(12) // NOT_SENT | PENDING | TRANSFERRED | FAILED | RETURNED
+  sentAt         DateTime?
+  transferredAt  DateTime?
+  lastError      String?   @db.Text
+  returnedReason String    @default("") @db.VarChar(2000)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  client       Client              @relation(fields: [clientId], references: [id])
+  visit        Visit?              @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  executive    User?               @relation("LeadExecutive", fields: [executiveId], references: [id], onDelete: SetNull)
+  requirements LeadRequirement[]
+  conversion   LeadConversion?
+  events       LeadTransferEvent[]
+  orders       Order[]
+
+  @@unique([workspace, code])
+  @@index([workspace, transferStatus])
+  @@map("crm_leads")
+}
+
+/// One manpower requirement line of a lead (trade × quantity). Becomes exactly one order when the lead is converted.
+model LeadRequirement {
+  id            Int      @id @default(autoincrement())
+  workspace     String   @db.VarChar(10)
+  leadId        Int?
+  visitId       Int?
+  clientId      Int
+  orderId       Int?     @unique
+  trade         String
+  quantity      Int
+  nationality   String   @default("") @db.VarChar(80)
+  gender        String   @default("") @db.VarChar(10)
+  salary        Decimal? @db.Decimal(14, 2)
+  foodAllowance Decimal? @db.Decimal(14, 2)
+  accommodation String   @default("") @db.VarChar(120)
+  transport     String   @default("") @db.VarChar(120)
+  contractYears Decimal? @db.Decimal(4, 1)
+  workCountry   String   @default("Qatar") @db.VarChar(80)
+  notes         String?  @db.Text
+  createdAt     DateTime @default(now())
+
+  lead   Lead?  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  visit  Visit? @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  client Client @relation(fields: [clientId], references: [id])
+  order  Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@map("crm_lead_requirements")
+}
+
+/// Exactly one conversion per lead (unique leadId) — the database itself blocks duplicate orders from a double click or a retry.
+model LeadConversion {
+  id            Int      @id @default(autoincrement())
+  leadId        Int      @unique
+  clientId      Int
+  convertedById Int?
+  status        String   @default("SUCCESS") @db.VarChar(12) // SUCCESS | FAILED
+  error         String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  lead        Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  client      Client @relation(fields: [clientId], references: [id])
+  convertedBy User?  @relation(fields: [convertedById], references: [id], onDelete: SetNull)
+
+  @@map("lead_conversions")
+}
+
+/// Transfer history of a lead between the two websites (sent, converted, failed, retried, returned).
+model LeadTransferEvent {
+  id        Int      @id @default(autoincrement())
+  leadId    Int
+  action    String   @db.VarChar(20)
+  status    String   @db.VarChar(12)
+  message   String?  @db.Text
+  userId    Int?
+  createdAt DateTime @default(now())
+
+  lead Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@map("lead_transfer_events")
+}
+
+/// Uploaded file (visiting cards, CVs, passports, medical …). Bytes live in the storage driver; this row is the metadata.
+model FileObject {
+  id           Int      @id @default(autoincrement())
+  workspace    String   @db.VarChar(10)
+  storageKey   String   @unique @db.VarChar(190)
+  originalName String
+  mime         String   @db.VarChar(100)
+  size         Int
+  sha256       String   @db.VarChar(64)
+  uploadedById Int?
+  createdAt    DateTime @default(now())
+
+  uploadedBy User?      @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  documents  Document[]
+
+  @@map("file_objects")
+}
+
+/// A versioned document attached to exactly one owner. A new upload of the same category creates a new version; old versions are kept.
+model Document {
+  id           Int       @id @default(autoincrement())
+  workspace    String    @db.VarChar(10)
+  category     String    @db.VarChar(40)
+  title        String    @default("")
+  fileId       Int
+  version      Int       @default(1)
+  isCurrent    Boolean   @default(true)
+  status       String    @default("PENDING") @db.VarChar(12) // PENDING | VERIFIED | REJECTED
+  expiryDate   DateTime? @db.Date
+  verifiedById Int?
+  verifiedAt   DateTime?
+  note         String    @default("")
+  uploadedById Int?
+  createdAt    DateTime  @default(now())
+  clientId     Int?
+  visitId      Int?
+  orderId      Int?
+  candidateId  Int?
+  cvIntakeId   Int?
+
+  file       FileObject    @relation(fields: [fileId], references: [id])
+  verifiedBy User?         @relation("DocumentVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  client     Client?       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  visit      Visit?        @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  order      Order?        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  candidate  Candidate?    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  cvIntake   CvIntakeItem? @relation(fields: [cvIntakeId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId, category])
+  @@index([clientId])
+  @@index([orderId])
+  @@index([visitId])
+  @@index([workspace, expiryDate])
+  @@map("documents")
+}
+
+model VisaQuota {
+  id          Int       @id @default(autoincrement())
+  workspace   String    @db.VarChar(10)
+  clientId    Int
+  orderId     Int?
+  visaNo      String    @default("") @db.VarChar(60)
+  nationality String    @default("") @db.VarChar(80)
+  trade       String    @default("")
+  gender      String    @default("") @db.VarChar(10)
+  quantity    Int
+  used        Int       @default(0)
+  issueDate   DateTime? @db.Date
+  expiryDate  DateTime? @db.Date
+  notes       String    @default("")
+  createdAt   DateTime  @default(now())
+
+  client Client @relation(fields: [clientId], references: [id])
+  order  Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([workspace, clientId])
+  @@map("visa_quotas")
+}
+
+/// A batch of CVs sent to a client for one order.
+model CvSubmission {
+  id          Int      @id @default(autoincrement())
+  workspace   String   @db.VarChar(10)
+  code        String   @db.VarChar(20) // CS-1001
+  orderId     Int
+  clientId    Int
+  submittedAt DateTime @default(now())
+  method      String   @default("Email") @db.VarChar(20)
+  status      String   @default("SUBMITTED") @db.VarChar(20) // SUBMITTED | FEEDBACK | CLOSED
+  notes       String   @default("") @db.VarChar(2000)
+  createdById Int?
+  createdAt   DateTime @default(now())
+
+  order  Order              @relation(fields: [orderId], references: [id])
+  client Client             @relation(fields: [clientId], references: [id])
+  items  CvSubmissionItem[]
+
+  @@unique([workspace, code])
+  @@index([orderId])
+  @@map("cv_submissions")
+}
+
+model CvSubmissionItem {
+  id           Int      @id @default(autoincrement())
+  submissionId Int
+  candidateId  Int
+  decision     String   @default("PENDING") @db.VarChar(12) // PENDING | SHORTLISTED | REJECTED
+  note         String   @default("")
+  createdAt    DateTime @default(now())
+
+  submission CvSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  candidate  Candidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, candidateId])
+  @@map("cv_submission_items")
+}
+
+/// The V4 nine-step tracker per candidate: Interview, Offer Letter, Medical, QVC, Visa, Residence Permit, Ticket, Arrival, Deployed.
+/// Candidate.status (the existing 14-stage pipeline) is moved forward from these steps, never backwards.
+model CandidateProcess {
+  id              Int       @id @default(autoincrement())
+  workspace       String    @db.VarChar(10)
+  candidateId     Int       @unique
+  interviewDate   DateTime? @db.Date
+  interviewStatus String    @default("") @db.VarChar(12)
+  offerDate       DateTime? @db.Date
+  offerStatus     String    @default("") @db.VarChar(12)
+  medicalDate     DateTime? @db.Date
+  medicalStatus   String    @default("") @db.VarChar(12)
+  qvcDate         DateTime? @db.Date
+  qvcStatus       String    @default("") @db.VarChar(12)
+  visaDate        DateTime? @db.Date
+  visaNo          String    @default("") @db.VarChar(60)
+  visaStatus      String    @default("") @db.VarChar(12)
+  rpDate          DateTime? @db.Date
+  rpNo            String    @default("") @db.VarChar(60)
+  rpStatus        String    @default("") @db.VarChar(12)
+  ticketDate      DateTime? @db.Date
+  ticketStatus    String    @default("") @db.VarChar(12)
+  arrivalDate     DateTime? @db.Date
+  arrivalStatus   String    @default("") @db.VarChar(12)
+  deployedDate    DateTime? @db.Date
+  deployedStatus  String    @default("") @db.VarChar(12)
+  currentStep     String    @default("INTERVIEW") @db.VarChar(20)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([workspace, currentStep])
+  @@map("candidate_process")
+}
+
+/// An order placed with an overseas agency (quantity × fee per head + other charges). Payments are FinanceEntry rows linked by agencyOrderId.
+model AgencyOrder {
+  id           Int       @id @default(autoincrement())
+  workspace    String    @db.VarChar(10)
+  code         String    @db.VarChar(20) // AO-1001
+  agencyId     Int
+  orderId      Int?
+  clientId     Int?
+  quantity     Int
+  feePerHead   Decimal   @db.Decimal(14, 2)
+  otherCharges Decimal   @default(0) @db.Decimal(14, 2)
+  currency     String    @default("QAR") @db.VarChar(3)
+  status       String    @default("OPEN") @db.VarChar(20) // OPEN | PARTLY_PAID | PAID | CANCELLED
+  orderDate    DateTime? @db.Date
+  notes        String?   @db.Text
+  createdById  Int?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  agency   Agency         @relation(fields: [agencyId], references: [id])
+  order    Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  client   Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  payments FinanceEntry[]
+
+  @@unique([workspace, code])
+  @@map("agency_orders")
 }

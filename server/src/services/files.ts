@@ -1,0 +1,31 @@
+import crypto from 'node:crypto';
+import path from 'node:path';
+import multer from 'multer';
+import { fileTypeFromBuffer } from 'file-type';
+import { prisma, type Tx } from '../db';
+import { env } from '../env';
+import { storage } from './storage';
+import { badRequest } from '../lib/errors';
+
+export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: env.MAX_UPLOAD_MB * 1024 * 1024, files: 10 } });
+
+// The real content type is detected from the file's bytes (magic numbers), not trusted from its name.
+const KINDS: Record<string, Record<string, string>> = {
+  image: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' },
+  document: { 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/x-cfb': 'doc', 'application/rtf': 'rtf', 'application/vnd.oasis.opendocument.text': 'odt' },
+};
+const isText = (b: Buffer) => !b.subarray(0, 4096).includes(0);
+
+export async function saveUpload(file: { buffer: Buffer; originalname: string }, ws: string, userId: number | null, kinds: string[] = ['image', 'document'], tx: Tx | typeof prisma = prisma) {
+  if (!file?.buffer?.length) throw badRequest('Empty file');
+  const allowed: Record<string, string> = Object.assign({}, ...kinds.map((k) => KINDS[k] || {}));
+  const ft = await fileTypeFromBuffer(file.buffer);
+  let mime: string; let ext: string;
+  if (ft && allowed[ft.mime]) { mime = ft.mime === 'application/x-cfb' ? 'application/msword' : ft.mime; ext = allowed[ft.mime]; }
+  else if (!ft && kinds.includes('document') && /\.txt$/i.test(file.originalname) && isText(file.buffer)) { mime = 'text/plain'; ext = 'txt'; }
+  else throw badRequest(`File type not allowed: ${path.basename(file.originalname)}`);
+  const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
+  const storageKey = await storage.put(file.buffer, ext);
+  const originalName = path.basename(file.originalname).replace(/[^\w.\- ()]/g, '_').slice(0, 180) || `file.${ext}`;
+  return tx.fileObject.create({ data: { workspace: ws, storageKey, originalName, mime, size: file.buffer.length, sha256, uploadedById: userId } });
+}
