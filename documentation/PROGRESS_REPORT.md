@@ -53,6 +53,12 @@ M11 documented (client decision P1); Low items fixed except attendance per-works
 Note for deployment: every Next.js user signs in once after deploy (new session version); the API needs `NODE_ENV=production`,
 `DATA_KEY`/`SESSION_SECRET` and `STORAGE_DRIVER` identical to the Next.js app, or it refuses to start.
 
+## Release preparation — Next.js phase 1 (not executed)
+Procedure and approval gates: `VERCEL_DEPLOYMENT_GUIDE.md` section 4; migration reference: `RELEASE_MIGRATIONS.md`; read-only
+before/after check: `scripts/release/db-fingerprint.mts`. Rehearsed locally on a populated main-era database: all existing rows and
+values unchanged, no drift, new code 101 + 121 PASS and current live code 76 + 95 PASS on the migrated schema. Clean `npm ci` +
+build OK. Waiting for gate 1 (production backup, restore test, migration approval).
+
 ## Test results (remediation round)
 | Suite | Result |
 |---|---|
