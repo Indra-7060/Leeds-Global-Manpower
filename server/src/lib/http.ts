@@ -27,5 +27,5 @@ export function sendCsv(res: Response, filename: string, rows: unknown[][]) {
   res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/[^\w.\-]/g, '_')}"`);
   res.send(toCsv(rows));
 }
-/** Normalised comparison key — identical to src/lib/util.ts norm() used for Client.nameKey / Agency.nameKey. */
-export const norm = (x: unknown): string => String(x ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Normalised comparison key for Client.nameKey / Agency.nameKey — the Next.js app's own helper, so both apps always agree. */
+export { norm } from '../../../src/lib/util';

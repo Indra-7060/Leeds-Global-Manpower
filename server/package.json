@@ -12,7 +12,6 @@
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit -p .",
     "seed:crm": "tsx --env-file-if-exists=../.env --env-file-if-exists=.env src/seed.ts",
-    "import:legacy": "tsx --env-file-if-exists=../.env --env-file-if-exists=.env src/importLegacy.ts",
     "test": "vitest run"
   },
   "dependencies": {

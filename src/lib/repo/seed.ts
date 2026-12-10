@@ -15,6 +15,14 @@ const d = (s?: string) => isoToDate(s || null);
 export async function clearWorkspaceData(prisma: PrismaClient, ws: Workspace) {
   const where = { workspace: ws };
   await prisma.$transaction(async tx => {
+    // Marketing CRM / Recruitment ERP websites (server/) tables first: several point at clients, orders and agencies with RESTRICT.
+    // Uploaded file bytes on the API server's disk are not removed here (only their database rows).
+    await tx.document.deleteMany({ where }); await tx.fileObject.deleteMany({ where });
+    await tx.cvSubmission.deleteMany({ where }); await tx.visaQuota.deleteMany({ where });
+    await tx.financeEntry.deleteMany({ where: { ...where, agencyOrderId: { not: null } } }); await tx.agencyOrder.deleteMany({ where });
+    await tx.lead.deleteMany({ where }); await tx.leadRequirement.deleteMany({ where }); // lead requirements, conversions and history cascade
+    await tx.followUp.deleteMany({ where }); await tx.clientContact.deleteMany({ where });
+    await tx.attendance.deleteMany({ where }); await tx.candidateProcess.deleteMany({ where });
     await clearV8Data(tx, where); // V8 tables first (they point at clients, orders, candidates, interviews, finance entries, domestic cases)
     await tx.candidateStage.deleteMany({ where: { candidate: where } });
     await tx.travelRecord.deleteMany({ where });

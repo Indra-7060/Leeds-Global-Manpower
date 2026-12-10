@@ -16,7 +16,7 @@ Audit date: 2026-12-10, on the MacBook. Source: fresh clone of `https://github.c
 | ERP modules | Client CRM, Visits & Follow-ups (basic), Demand Letters, Manpower Orders, Overseas Agencies, Candidates & CVs (stage workflow, duplicates, undo), Interviews, Visa/QVC/RTP, Deployment, Tickets & Arrival, Warranty, Service Charges, Domestic (sponsors, payments, 9-month guarantee), Corporate (vacancies, candidates, placement fees), Tasks & Alerts, Automations, Contract Library (encrypted, versions, ZIP), Master Recruitment Report, Reports & Alerts, Excel Import Center, CV Intake, keyword reports, Credentials Register, Private Finance, Settings |
 | Files | `StoredFile` model. Contract files are stored on disk or in the database (encrypted, `DATA_KEY`) |
 | Tests | 56 vitest unit tests plus about 75 database checks (`test:v8`). Not re-run yet on this Mac |
-| Static apps | `static-prototype/`, `Leads_Global_ERP_Final/` and `Reusable_ERP_Master_Template/` are served under `/offline/...` |
+| Static apps | `scripts/sync-offline.mjs` copies `Leads_Global_ERP_Final/` → `/offline/final`, `Reusable_ERP_Master_Template/` → `/offline/template` and `ERP_Analysis_And_Documentation/` → `/offline/docs` (no login). `static-prototype/` is **not** served; it is the archived V6 behaviour reference |
 | Deployment | Vercel, deploying `main` to production (`leeds-global-manpower-ebd5.vercel.app`). No `vercel.json`: Next.js defaults, so **every pushed branch gets a Preview deployment**. Previews do not touch production, but they use the **Preview** environment variables, which may point at the same database. Needs checking in the Vercel dashboard |
 
 ## 2. Gaps against the new client requirements

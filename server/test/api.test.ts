@@ -204,14 +204,15 @@ describe('recruitment ERP', () => {
     expect(file.headers['content-type']).toBe('application/pdf');
   });
   it('imports CVs from an .eml file once', async () => {
+    const pp = `PB${String(Date.now()).slice(-7)}`; // unique per run: the test database keeps earlier runs
     const eml = ['From: Agency <agency@example.com>', 'To: cv@leads.test', `Message-ID: <${uid()}@example.com>`, 'Subject: CV for cleaner', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="B"', '', '--B', 'Content-Type: text/plain', '', 'Please find CV attached', '--B',
-      'Content-Type: text/plain; name="Sita_Gurung_CV.txt"', 'Content-Disposition: attachment; filename="Sita_Gurung_CV.txt"', '', 'Name: Sita Gurung\nNationality: Nepali\nPassport No: PB7654321\nPosition: Housekeeper', '--B--', ''].join('\r\n');
+      'Content-Type: text/plain; name="Sita_Gurung_CV.txt"', 'Content-Disposition: attachment; filename="Sita_Gurung_CV.txt"', '', `Name: Sita Gurung\nNationality: Nepali\nPassport No: ${pp}\nPosition: Housekeeper`, '--B--', ''].join('\r\n');
     const send = () => erp.agent.post('/api/erp/cv/intake/email').set('Authorization', `Bearer ${erp.token}`).attach('files', Buffer.from(eml), 'mail.eml');
     const r1 = await send();
     expect(r1.body).toMatchObject({ messages: 1, created: 1 });
     expect((await send()).body).toMatchObject({ created: 0, duplicates: 1 });
-    const item = (await erp.get('/cv/intake?q=PB7654321')).body.items[0];
-    expect(item).toMatchObject({ fullName: 'Sita Gurung', passportNo: 'PB7654321', emailFrom: 'agency@example.com', status: 'Needs review' });
+    const item = (await erp.get(`/cv/intake?q=${pp}`)).body.items[0];
+    expect(item).toMatchObject({ fullName: 'Sita Gurung', passportNo: pp, emailFrom: 'agency@example.com', status: 'Needs review' });
     const cand = await erp.post(`/cv/intake/${item.id}/candidate`, { orderId, name: item.fullName, passport: item.passportNo, country: 'Nepal' });
     expect(cand.status).toBe(201);
     expect((await erp.post(`/cv/intake/${item.id}/candidate`, { orderId, name: 'x', country: 'Nepal' })).status).toBe(409);
