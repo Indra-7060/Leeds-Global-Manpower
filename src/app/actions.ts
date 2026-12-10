@@ -1,6 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
-import { requireUser, requirePermission } from '@/lib/auth/dal';
+import { renewSession, requireUser, requirePermission } from '@/lib/auth/dal';
 import { setWorkspace } from '@/lib/auth/session';
 import * as R from '@/lib/repo/mutations';
 import * as R2 from '@/lib/repo/mutations-more';
@@ -109,8 +109,9 @@ export async function clearWorkspaceAction(typed: string): Promise<FormState> {
 export async function changePasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const next = String(formData.get('next') ?? ''), again = String(formData.get('again') ?? '');
   if (next !== again) return { ok: false, errors: { again: 'The two new passwords do not match.' } };
-  const res = await R3.changeOwnPassword(await actorOf(), String(formData.get('current') ?? ''), next);
-  if (res.ok) return { ok: true, message: 'Password changed' };
+  const actor = await actorOf();
+  const res = await R3.changeOwnPassword(actor, String(formData.get('current') ?? ''), next);
+  if (res.ok) { await renewSession(actor.userId); refresh(); return { ok: true, message: 'Password changed' }; } // other sessions of this user stop working
   return { ok: false, errors: res.errors.password ? { next: res.errors.password } : res.errors };
 }
 export async function createUserAction(_prev: FormState, formData: FormData): Promise<FormState> {

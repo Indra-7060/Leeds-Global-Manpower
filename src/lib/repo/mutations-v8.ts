@@ -6,7 +6,7 @@ import { canonicalCountry } from '@/lib/domain/rules';
 import * as V from '@/lib/domain/v8';
 import { isCancelledEntry } from '@/lib/domain/finance-guards';
 
-import { d, fail, findClient, log, nextNumber, type Actor, type Result, type Tx } from './mutations';
+import { d, fail, findClient, log, nextNumber, safeDelete, type Actor, type Result, type Tx } from './mutations';
 
 /**
  * V8 write operations. Rules enforced HERE (server side), never only in the UI:
@@ -17,6 +17,8 @@ import { d, fail, findClient, log, nextNumber, type Actor, type Result, type Tx 
 const NO_FINANCE = 'Finance, fees and payments are restricted to the Managing Director and Admin Manager.';
 const money = (n: unknown) => Number(n ?? 0);
 const needFinance = (a: Actor) => (can(a.role, 'finance.view') ? null : fail({ _: NO_FINANCE }));
+/** Agreements archived / invoices cancelled in the Recruitment ERP (server/src/routes/erp/serviceFees.ts — same wording). */
+const TERM_ARCHIVED = 'This agreement is archived. An administrator must restore it before it can be changed or invoiced.';
 const bad = (entity: string, input: Record<string, unknown>, editing: boolean) => validateInput(entity, input, { editing });
 const idOf = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; };
 const codeOf = async (tx: Tx, a: Actor, kind: string, start: number, prefix: string, pad = 0) => {
@@ -188,6 +190,7 @@ export async function saveServiceTerm(a: Actor, input: Record<string, unknown>, 
     const data = { clientId: client.id, orderId, enabled: clean.enabled === 'Yes', currency: clean.currency, basis: clean.basis, amount: money(clean.amount), trigger: clean.trigger, taxable: clean.taxable === 'Yes', notes: clean.notes };
     if (id) {
       const x = await tx.serviceFeeTerm.findFirst({ where: { id, workspace: a.workspace } }); if (!x) return fail({ _: 'Agreement not found.' });
+      if (x.archivedAt) return fail({ _: TERM_ARCHIVED });
       await tx.serviceFeeTerm.update({ where: { id }, data }); await log(tx, a, 'servicefees', '', client.name, `Service-charge terms updated (${data.enabled ? 'enabled' : 'disabled'})`); return { ok: true } as Result;
     }
     await tx.serviceFeeTerm.create({ data: { ...data, workspace: a.workspace } }); await log(tx, a, 'servicefees', '', client.name, `Service-charge agreement added: ${data.currency} ${data.amount} ${C.v8.serviceBasis[data.basis]}, ${data.enabled ? 'enabled' : 'not enabled'}`);
@@ -200,9 +203,11 @@ export async function saveServiceInvoice(a: Actor, input: Record<string, unknown
   const { errors, clean } = bad('serviceInvoices', input, false); if (Object.keys(errors).length) return fail(errors);
   return prisma.$transaction(async tx => {
     const t = await tx.serviceFeeTerm.findFirst({ where: { id: idOf(clean.term_id), workspace: a.workspace }, include: { client: true, invoices: true } }); if (!t) return fail({ term_id: 'Agreement not found.' });
+    if (t.archivedAt) return fail({ term_id: TERM_ARCHIVED });
     if (!t.enabled) return fail({ term_id: 'This client has no service charge enabled — nothing can be invoiced.' });
-    const eligible = await eligibleWorkers(tx, a, t), already = t.invoices.reduce((s, i) => s + i.workers, 0);
-    const allowed = V.serviceInvoiceable(t, eligible, already, t.invoices.length);
+    const live = t.invoices.filter(i => !i.cancelledAt); // a cancelled invoice no longer counts as invoiced (ERP rule, services/serviceFees.ts termFigures)
+    const eligible = await eligibleWorkers(tx, a, t), already = live.reduce((s, i) => s + i.workers, 0);
+    const allowed = V.serviceInvoiceable(t, eligible, already, live.length);
     const workers = t.basis === 'order' ? 1 : Number(clean.workers ?? 0);
     if (allowed <= 0) return fail({ term_id: `The agreed trigger (“${t.trigger}”) has not been reached by any un-invoiced worker yet.` });
     if (workers < 1) return fail({ workers: 'Enter the number of workers to invoice.' });
@@ -220,6 +225,8 @@ export async function saveServicePayment(a: Actor, input: Record<string, unknown
   const { errors, clean } = bad('servicePayments', input, false); if (Object.keys(errors).length) return fail(errors);
   return prisma.$transaction(async tx => {
     const inv = await tx.serviceFeeInvoice.findFirst({ where: { id: idOf(clean.service_invoice_id), workspace: a.workspace }, include: { term: { include: { client: true } } } }); if (!inv) return fail({ service_invoice_id: 'Invoice not found.' });
+    if (inv.cancelledAt) return fail({ service_invoice_id: `${inv.code} is cancelled — no receipt can be recorded against it.` });
+    if (inv.term.archivedAt) return fail({ service_invoice_id: TERM_ARCHIVED });
     const outstanding = V.round2(money(inv.amount) - (await paid(tx, { serviceInvoiceId: inv.id })));
     if (money(clean.amount) > outstanding + 0.001) return fail({ amount: `Only ${inv.term.currency} ${outstanding} is outstanding on ${inv.code}.` });
     const receiptNo = await codeOf(tx, a, 'receipt', 1001, 'RC-');
@@ -354,14 +361,23 @@ export async function deleteV8(a: Actor, entity: V8Deletable, id: number): Promi
   const spec = DEL[entity];
   if (spec.finance && !can(a.role, 'finance.view')) return fail({ _: NO_FINANCE });
   if (entity === 'tasks' && !can(a.role, 'tasks.assign')) return fail({ _: 'Only the Managing Director or Admin Manager can delete tasks (others can mark them done).' });
-  return prisma.$transaction(async tx => {
+  return safeDelete(() => prisma.$transaction(async tx => {
     const model = (tx as any)[spec.model]; const row = await model.findFirst({ where: { id, workspace: a.workspace } }); if (!row) return fail({ _: 'Record not found.' });
     if (entity === 'refunds' && row.status !== 'Pending review') return fail({ _: 'A decided refund claim is part of the audit trail and cannot be deleted.' });
     if (entity === 'fundAllocations' && row.status === 'Approved') return fail({ _: 'An approved allocation cannot be deleted.' });
+    // documents uploaded in the Recruitment ERP (server/src/routes/erp/corporate.ts placement / vacancy deletes)
+    if (entity === 'placements') {
+      const docs = await tx.document.count({ where: { placementId: id } });
+      if (docs) return fail({ _: `Placement ${row.code} has ${docs} document version(s) – archive it in the Recruitment ERP instead.` });
+    }
+    if (entity === 'vacancies') {
+      const withDocs = await tx.corporatePlacement.count({ where: { vacancyId: id, documents: { some: {} } } });
+      if (withDocs) return fail({ _: `Vacancy ${row.code} has ${withDocs} candidate placement(s) with uploaded documents – close or archive it instead.` });
+    }
     await model.delete({ where: { id } });
     await log(tx, a, entity, row.code ?? row.receiptNo ?? '', '', `${entity} record ${row.code ?? row.receiptNo ?? '#' + id} deleted${row.amount != null ? ' (amount ' + row.amount + ')' : ''}`);
     return { ok: true } as Result;
-  });
+  }));
 }
 
 /** Audit record for sensitive reads (downloads, exports, QID reveals). */

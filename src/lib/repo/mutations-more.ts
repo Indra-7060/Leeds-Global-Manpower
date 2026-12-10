@@ -5,7 +5,7 @@ import { validateInput } from '@/lib/forms';
 import { canonicalCountry, warrantyExpiry } from '@/lib/domain/rules';
 import { norm } from '@/lib/util';
 import { encryptText } from '@/lib/crypto';
-import { d, fail, findClient, log, nextNumber, type Actor, type Result, type Tx } from './mutations';
+import { d, fail, findClient, log, nextNumber, safeDelete, type Actor, type Result, type Tx } from './mutations';
 
 /** Candidates from Visa Printed onward may have a travel record (V6: tickets are booked once a visa is printed). */
 export const TRAVEL_STAGES = ['Visa Printed', 'Deployment Ready', 'Arrived', 'Joined', 'Warranty'];
@@ -43,6 +43,8 @@ export async function saveDemand(a: Actor, input: Record<string, unknown>, id?: 
       salaryBenefits: clean.salary_benefits, signed: clean.signed, agencyAllocation: clean.agency_allocation, status: clean.status };
     if (id) {
       const x = await tx.demandLetter.findFirst({ where: { id, workspace: a.workspace } }); if (!x) return fail({ _: 'Demand letter not found.' });
+      // archived in the Recruitment ERP = read-only until restored there (server/src/routes/erp/demandLetters.ts assertNotArchived)
+      if (x.archivedAt) return fail({ _: `Demand letter ${x.code} is archived. An administrator must restore it before it can be changed.` });
       await tx.demandLetter.update({ where: { id }, data }); await log(tx, a, 'demands', x.code, client.name, `Demand letter ${x.code} updated`); return { ok: true, code: x.code } as Result;
     }
     const code = await codeNumber(tx, a, 'demand', 1001, n => 'DL-' + n, c => tx.demandLetter.findUnique({ where: { workspace_code: { workspace: a.workspace, code: c } } }));
@@ -146,8 +148,43 @@ export async function saveDomestic(a: Actor, input: Record<string, unknown>, id?
 type SimpleEntity = 'visits' | 'demands' | 'allocations' | 'interviews' | 'tickets' | 'warranties' | 'domestic';
 const MODEL: Record<SimpleEntity, string> = { visits: 'visit', demands: 'demandLetter', allocations: 'agencyAllocation', interviews: 'interview', tickets: 'travelRecord', warranties: 'warrantyCase', domestic: 'domesticCase' };
 
+/**
+ * Why a record may not be deleted because of data the Recruitment ERP / Marketing CRM keep on it (null = no such link).
+ * Wording follows the ERP's own delete guards (server/src/routes/erp/*.ts) so both apps say the same thing.
+ */
+async function sharedDataBlocker(tx: Tx, entity: SimpleEntity, row: any): Promise<string | null> {
+  const id = row.id as number;
+  const list = (items: [number, string][]) => items.filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`);
+  if (entity === 'visits') {
+    const [docs, fu, leads, req] = await Promise.all([tx.document.count({ where: { visitId: id } }), tx.followUp.count({ where: { visitId: id } }), tx.lead.count({ where: { visitId: id } }), tx.leadRequirement.count({ where: { visitId: id } })]);
+    const linked = list([[docs, 'uploaded document(s) (e.g. visiting cards)'], [fu, 'CRM follow-up(s)'], [leads, 'CRM lead(s)'], [req, 'CRM requirement line(s)']]);
+    if (linked.length) return `This visit has ${linked.join(', ')} linked in the Marketing CRM and cannot be deleted here.`;
+    if (row.userId != null) return 'This visit was recorded by a marketing executive in the Marketing CRM and is kept there; it cannot be deleted here.';
+  }
+  if (entity === 'demands') { // server/src/routes/erp/demandLetters.ts delete
+    const docs = await tx.document.count({ where: { demandLetterId: id } });
+    if (docs) return `Demand letter ${row.code} has ${docs} uploaded document version(s) and is kept for the record – archive it in the Recruitment ERP instead.`;
+  }
+  if (entity === 'domestic') { // server/src/routes/erp/domestic.ts delete (deleteBlockers)
+    const [docs, war] = await Promise.all([tx.document.count({ where: { domesticCaseId: id } }), tx.warrantyCase.count({ where: { domesticCaseId: id } })]);
+    const linked = list([[docs, 'document(s)'], [war, 'warranty case(s)']]);
+    if (linked.length) return `This sponsor case has ${linked.join(' and ')} linked. Archive it in the Recruitment ERP instead.`;
+  }
+  if (entity === 'warranties') { // server/src/routes/erp/warranty.ts deleteBlockers
+    const docs = await tx.document.count({ where: { warrantyCaseId: id } });
+    const blockers = [
+      docs && `${docs} document version(s) are stored on this case – archive it instead`,
+      row.replacementCandidateId && 'a replacement candidate is linked – unlink it first or archive the case',
+      row.orderId && 'an order is linked – remove the link first or archive the case',
+      row.domesticCaseId && 'a domestic sponsor case is linked – remove the link first or archive the case',
+    ].filter(Boolean);
+    if (blockers.length) return `${row.code} cannot be deleted: ${blockers.join('; ')}.`;
+  }
+  return null;
+}
+
 export async function deleteSimple(a: Actor, entity: SimpleEntity, id: number): Promise<Result> {
-  return prisma.$transaction(async tx => {
+  return safeDelete(() => prisma.$transaction(async tx => {
     const model = (tx as any)[MODEL[entity]];
     const row = await model.findFirst({ where: { id, workspace: a.workspace } });
     if (!row) return fail({ _: 'Record not found.' });
@@ -155,10 +192,12 @@ export async function deleteSimple(a: Actor, entity: SimpleEntity, id: number): 
       const [acc, pay, ref, con] = await Promise.all([tx.domesticAccount.count({ where: { caseId: id } }), tx.receivablePayment.count({ where: { domesticCaseId: id } }), tx.refundClaim.count({ where: { caseId: id } }), tx.contract.count({ where: { domesticCaseId: id } })]);
       if (acc + pay + ref + con) return fail({ _: 'This sponsor case has a fee agreement, payments, refund claims or contracts. Remove those first (finance users only).' });
     }
+    const blocked = await sharedDataBlocker(tx, entity, row);
+    if (blocked) return fail({ _: blocked });
     await model.delete({ where: { id } });
     await log(tx, a, entity, row.code ?? '', '', `${entity} record ${row.code ?? '#' + id} deleted`);
     return { ok: true } as Result;
-  });
+  }));
 }
 
 /** Move a travel record, warranty case or domestic case one step along its V6 workflow. */

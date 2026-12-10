@@ -15,9 +15,12 @@ import { AutoRefresh } from '@/components/V8Controls';
 import Icon from '@/components/icons';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const { user, ws } = await requireUser();
+  const { user, ws, mustChangePassword } = await requireUser();
+  const path = (await headers()).get('x-pathname') ?? '/';
+  // an account flagged "must change password" (temporary password set by an administrator) goes to Settings → Change password first
+  if (mustChangePassword && (path.replace(/\/+$/, '') || '/') !== '/settings') redirect('/settings?change-password=1');
   // level-wise access: one check for every screen (the write actions and APIs check again)
-  const matrix = await loadMatrix(user.role), here = moduleForPath((await headers()).get('x-pathname') ?? '/');
+  const matrix = await loadMatrix(user.role), here = moduleForPath(path);
   if (here && matrix[here.id] === 'none') redirect('/?denied=' + encodeURIComponent(`no access to ${here.label}`));
   const readOnly = !!here && matrix[here.id] === 'view';
   const hidden = MODULES.filter(m => matrix[m.id] === 'none').map(m => m.id);

@@ -105,6 +105,29 @@ async function main() {
     check('receipt larger than the invoice is refused; exact is accepted', no(await R.saveServicePayment(md, { service_invoice_id: String(inv!.id), date: '2026-11-06', amount: '250', account: 'Other bank' })) && (await R.saveServicePayment(md, { service_invoice_id: String(inv!.id), date: '2026-11-06', amount: '200', account: 'Other bank' })).ok);
   } else check('(no arrived workers in demo data for this client — invoice path skipped)', true);
 
+  // ───────── 4b. Invoices cancelled / agreements archived in the Recruitment ERP (H3) ─────────
+  console.log('\n— ERP cancelled / archived service charges —');
+  if (arrived >= 1) {
+    await R.saveServiceTerm(md, { client: clientS.name, enabled: 'Yes', currency: 'USD', basis: 'order', amount: '500', trigger: 'Verified arrival', taxable: 'No', notes: 'TEST order term' });
+    const ot = (await prisma.serviceFeeTerm.findFirst({ where: { workspace: ws, notes: 'TEST order term' } }))!;
+    const first = await R.saveServiceInvoice(md, { term_id: String(ot.id), date: '2026-11-05' });
+    check('per-order charge: first invoice accepted, a second one refused (once per order)', first.ok && no(await R.saveServiceInvoice(md, { term_id: String(ot.id), date: '2026-11-05' })), J(first));
+    const oi = (await prisma.serviceFeeInvoice.findFirst({ where: { termId: ot.id } }))!;
+    await prisma.serviceFeeInvoice.update({ where: { id: oi.id }, data: { cancelledAt: new Date(), cancelReason: 'TEST cancelled in the ERP' } }); // as the ERP cancel route does
+    const rc = await R.saveServicePayment(md, { service_invoice_id: String(oi.id), date: '2026-11-06', amount: '100', account: 'Other bank' });
+    check('no receipt can be recorded against an invoice cancelled in the ERP', no(rc) && /cancelled/.test(J(rc)) && (await prisma.receivablePayment.count({ where: { serviceInvoiceId: oi.id } })) === 0, J(rc));
+    const again = await R.saveServiceInvoice(md, { term_id: String(ot.id), date: '2026-11-07' });
+    check('a cancelled invoice no longer counts as invoiced (the order can be invoiced again)', again.ok, J(again));
+    await prisma.serviceFeeTerm.update({ where: { id: ot.id }, data: { archivedAt: new Date(), archiveReason: 'TEST archived in the ERP' } });
+    const liveInv = (await prisma.serviceFeeInvoice.findFirst({ where: { termId: ot.id, cancelledAt: null } }))!;
+    const blocked = [await R.saveServiceTerm(md, { client: clientS.name, enabled: 'Yes', currency: 'USD', basis: 'order', amount: '900', trigger: 'Verified arrival', taxable: 'No', notes: 'TEST order term' }, ot.id),
+      await R.saveServiceInvoice(md, { term_id: String(ot.id), date: '2026-11-08' }), await R.saveServicePayment(md, { service_invoice_id: String(liveInv.id), date: '2026-11-08', amount: '100', account: 'Other bank' })];
+    check('an agreement archived in the ERP refuses edits, new invoices and receipts', blocked.every(r => no(r) && /archived/.test(J(r))) && Number((await prisma.serviceFeeTerm.findUnique({ where: { id: ot.id } }))!.amount) === 500, J(blocked));
+    const { v8Lookups } = await import('../src/lib/repo/lookups-v8');
+    const lk = await v8Lookups(ws, 'md');
+    check('invoice / receipt pickers do not offer the archived agreement or its invoices', !lk.serviceTerms.some(o => o.value === String(ot.id)) && !lk.serviceInvoices.some(o => o.value === String(oi.id) || o.value === String(liveInv.id)));
+  } else check('(no arrived workers in demo data for this client — ERP cancel/archive path skipped)', true);
+
   // ───────── 5. Agency deposit allocation ─────────
   console.log('\n— deposit allocation —');
   await R3.saveFinance(md, { date: '2026-11-05', division: 'labour', direction: 'Incoming', account: 'Cash', party: 'TEST Agency Deposit', client: clientA.name, country: 'Nepal', category: 'Agency advance', amount: '10000' });
@@ -233,9 +256,40 @@ async function main() {
   check('STAFF cannot archive a contract', no(await R5.setContractArchived(staff, ctr.id, true)));
   const expiry = async () => (await (await import('../src/lib/repo/reports-v8')).V8_REPORTS['Contract Expiry'].build(md)).rows.map(r => r.code);
   check('archiving hides the contract from the expiry alerts but keeps the row', (await R5.setContractArchived(ni, ctr.id, true)).ok && !(await expiry()).includes('CT-1001') && !!(await prisma.contract.findUnique({ where: { id: ctr.id } })));
+  const archivedRow = (await prisma.contract.findUnique({ where: { id: ctr.id } }))!;
+  check('archiving records who archived it (ERP archive trail)', archivedRow.archivedById === niU.id && !!archivedRow.archiveReason, J(archivedRow));
   check('restoring brings it back', (await R5.setContractArchived(ni, ctr.id, false)).ok && (await expiry()).includes('CT-1001'));
+  const restoredRow = (await prisma.contract.findUnique({ where: { id: ctr.id } }))!;
+  check('restoring clears the archive date, archiving user and archive reason', restoredRow.archivedAt === null && restoredRow.archivedById === null && restoredRow.archiveReason === null, J(restoredRow));
   check('STAFF cannot edit the lists; standard and duplicate choices are refused', no(await R5.addListItem(staff, 'jobCategory', 'Pilot')) && no(await R5.addListItem(md, 'jobCategory', 'engineer')) && no(await R5.addListItem(md, 'nope', 'x')));
   check('MD adds a custom category and removes it again', (await R5.addListItem(md, 'domesticCategory', 'Tutor')).ok && no(await R5.addListItem(md, 'domesticCategory', 'tutor')) && (await R5.deleteListItem(md, (await prisma.listItem.findFirst({ where: { workspace: ws, value: 'Tutor' } }))!.id)).ok);
+
+  // ───────── 9b. Shared database with the Recruitment ERP: archived demand letters, ERP documents on corporate records (H1/H3) ─────────
+  console.log('\n— ERP archive state and documents —');
+  const dlNew = await R2.saveDemand(staff, { client: clientB.name, status: 'Received', countries: 'TEST archived letter' });
+  const dlRow = (await prisma.demandLetter.findFirst({ where: { workspace: ws, countries: 'TEST archived letter' } }))!;
+  await prisma.demandLetter.update({ where: { id: dlRow.id }, data: { archivedAt: new Date(), archiveReason: 'TEST archived in the ERP' } }); // as the ERP archive route does
+  const dlEdit = await R2.saveDemand(staff, { client: clientB.name, status: 'Approved', countries: 'TEST archived letter' }, dlRow.id);
+  check('a demand letter archived in the ERP is read-only here (edit / status change refused)', dlNew.ok && no(dlEdit) && /archived/.test(J(dlEdit)) && (await prisma.demandLetter.findUnique({ where: { id: dlRow.id } }))!.status === 'Received', J(dlEdit));
+  const { loadState } = await import('../src/lib/repo/state');
+  check('the demand letter list carries the archived state', !!(await loadState(ws)).demands.find(d => d.dbId === dlRow.id)?.archived);
+  await prisma.demandLetter.update({ where: { id: dlRow.id }, data: { archivedAt: null, archiveReason: null } });
+  check('after a restore in the ERP it can be edited again', (await R2.saveDemand(staff, { client: clientB.name, status: 'Approved', countries: 'TEST archived letter' }, dlRow.id)).ok);
+  // documents uploaded in the ERP (dummy file metadata; no bytes needed for these checks)
+  const fo = await prisma.fileObject.create({ data: { workspace: ws, storageKey: `demo/test-${Date.now()}.pdf`, originalName: 'test.pdf', mime: 'application/pdf', size: 1, sha256: '0'.repeat(64) } });
+  const dlDoc = await prisma.document.create({ data: { workspace: ws, category: 'DEMAND_LETTER', fileId: fo.id, demandLetterId: dlRow.id } });
+  const dlDel = await R2.deleteSimple(md, 'demands', dlRow.id);
+  check('a demand letter with ERP documents cannot be deleted (clear message, rows kept)', no(dlDel) && /document version/.test(J(dlDel)) && !!(await prisma.demandLetter.findUnique({ where: { id: dlRow.id } })) && !!(await prisma.document.findUnique({ where: { id: dlDoc.id } })), J(dlDel));
+  const vac2 = (await R.saveVacancy(staff, { client: clientB.name, title: 'TEST Doc Vacancy', quantity: '1', source: 'Local Qatar', status: 'Open' }));
+  const v2 = (await prisma.corporateVacancy.findFirst({ where: { workspace: ws, title: 'TEST Doc Vacancy' } }))!;
+  await R.savePlacement(staff, { vacancy_id: String(v2.id), candidate_name: 'TEST Doc Cand', source: 'Local Qatar', stage: 'Offer', offer_date: '2026-09-20' });
+  const pl2 = (await prisma.corporatePlacement.findFirst({ where: { workspace: ws, candidateName: 'TEST Doc Cand' } }))!;
+  const plDoc = await prisma.document.create({ data: { workspace: ws, category: 'OFFER_LETTER', fileId: fo.id, placementId: pl2.id } });
+  const [plDel, vDel] = [await R.deleteV8(md, 'placements', pl2.id), await R.deleteV8(md, 'vacancies', v2.id)];
+  check('a placement (or its vacancy) with ERP documents cannot be deleted (clear message, rows kept)', vac2.ok && no(plDel) && /document version/.test(J(plDel)) && no(vDel) && /uploaded documents/.test(J(vDel))
+    && !!(await prisma.corporatePlacement.findUnique({ where: { id: pl2.id } })) && !!(await prisma.document.findUnique({ where: { id: plDoc.id } })), J([plDel, vDel]));
+  await prisma.document.deleteMany({ where: { id: { in: [dlDoc.id, plDoc.id] } } }); await prisma.fileObject.delete({ where: { id: fo.id } });
+  check('without the documents they can be deleted again', (await R2.deleteSimple(md, 'demands', dlRow.id)).ok && (await R.deleteV8(md, 'vacancies', v2.id)).ok && !(await prisma.corporatePlacement.findUnique({ where: { id: pl2.id } })));
 
   // ───────── 10. Level-wise access per role ─────────
   console.log('\n— roles & access —');

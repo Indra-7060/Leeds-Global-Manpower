@@ -202,9 +202,102 @@ async function main() {
   check('STAFF cannot disable or reset users', bad(await R3.setUserActive(staff, tu.id, false)) && bad(await R3.resetUserPassword(staff, tu.id, 'AnotherLong123')));
   check('MD cannot disable their own account', bad(await R3.setUserActive(md, mdUser.id, false)));
   check('MD can disable and re-enable a user', (await R3.setUserActive(md, tu.id, false)).ok && !(await prisma.user.findUnique({ where: { id: tu.id } }))!.active && (await R3.setUserActive(md, tu.id, true)).ok);
+  // session cookies are re-checked against the database (dal.ts verifiedUser): the login page and every screen use the same check
+  const { verifiedUser, passwordVersion } = await import('../src/lib/auth/verify');
+  const sess = (pv?: string) => ({ userId: tu.id, role: 'staff' as const, name: tu.name, email: tu.email, pv });
+  const oldPv = passwordVersion(tu.passwordHash);
+  check('session check: an active account with an unchanged password is accepted; a cookie without the password version is not', !!(await verifiedUser(sess(oldPv))) && !(await verifiedUser(sess())) && !(await verifiedUser(null)));
+  await R3.setUserActive(md, tu.id, false);
+  check('session check: a disabled account is refused (the login page no longer redirects to / → no redirect loop)', !(await verifiedUser(sess(oldPv))));
+  await R3.setUserActive(md, tu.id, true);
+  await prisma.user.update({ where: { id: tu.id }, data: { role: 'mkt_exec' } });
+  check('session check: an account whose role is not a role of this app is refused', !(await verifiedUser(sess(oldPv))));
+  await prisma.user.update({ where: { id: tu.id }, data: { role: 'staff', mustChangePassword: true } });
+  check('session check reports "must change password"', (await verifiedUser(sess(oldPv)))?.mustChangePassword === true);
   const me = { workspace: ws, role: 'staff' as const, userId: tu.id };
   check('own password change needs the correct current password', bad(await R3.changeOwnPassword(me, 'wrong-current', 'NewLongEnough123')) && (await R3.changeOwnPassword(me, 'LongEnough123', 'NewLongEnough123')).ok);
+  const changed = (await prisma.user.findUnique({ where: { id: tu.id } }))!;
+  check('a password change clears "must change password" and revokes cookies issued before it', !changed.mustChangePassword && !(await verifiedUser(sess(oldPv))) && !!(await verifiedUser(sess(passwordVersion(changed.passwordHash)))));
   await prisma.user.delete({ where: { id: tu.id } });
+  check('session check: a deleted account is refused', !(await verifiedUser(sess(passwordVersion(changed.passwordHash)))));
+
+  // ───────────── shared database with the Recruitment ERP / Marketing CRM: deletes must not remove or orphan their data (H1) ─────────────
+  const msg = (r: unknown) => JSON.stringify(r);
+  const fo = await prisma.fileObject.create({ data: { workspace: ws, storageKey: `demo/dbtest-${stamp}.pdf`, originalName: 'dbtest.pdf', mime: 'application/pdf', size: 1, sha256: '0'.repeat(64) } });
+  const doc = (owner: Record<string, number>) => prisma.document.create({ data: { workspace: ws, category: 'OTHER', fileId: fo.id, ...owner } });
+  const gone = async (id: number) => !(await prisma.document.findUnique({ where: { id } }));
+  // candidate: ERP documents, CV submission lines, replacement worker of a warranty case
+  await MUT.saveCandidate(staff, { name: 'DB Guard Person', passport: 'GUARD-' + stamp, client: client.name, country: 'Nepal', trade: 'Tester' });
+  const gc = (await prisma.candidate.findFirst({ where: { workspace: ws, passport: 'GUARD-' + stamp } }))!;
+  const cDoc = await doc({ candidateId: gc.id });
+  const cDel = await MUT.deleteCandidate(md, gc.id);
+  check('candidate with ERP documents: delete refused with a clear message; candidate and document kept', bad(cDel) && /document version/.test(msg(cDel)) && !!(await prisma.candidate.findUnique({ where: { id: gc.id } })) && !(await gone(cDoc.id)), msg(cDel));
+  await prisma.document.delete({ where: { id: cDoc.id } });
+  const wr = await prisma.warrantyCase.create({ data: { workspace: ws, code: 'WRT-' + stamp, division: 'Labour', issue: 'DBTEST', replacementCandidateId: gc.id } });
+  const rDel = await MUT.deleteCandidate(md, gc.id);
+  check('candidate named as a warranty replacement worker: delete refused', bad(rDel) && /replacement/.test(msg(rDel)), msg(rDel));
+  const wDel = await R2.deleteSimple(md, 'warranties', wr.id);
+  check('warranty case with a replacement link: delete refused (ERP wording)', bad(wDel) && /replacement candidate is linked/.test(msg(wDel)) && !!(await prisma.warrantyCase.findUnique({ where: { id: wr.id } })), msg(wDel));
+  const wDoc = await doc({ warrantyCaseId: wr.id });
+  await prisma.warrantyCase.update({ where: { id: wr.id }, data: { replacementCandidateId: null } });
+  const wDel2 = await R2.deleteSimple(md, 'warranties', wr.id);
+  check('warranty case with ERP documents: delete refused (no database error)', bad(wDel2) && /document version/.test(msg(wDel2)) && !(await gone(wDoc.id)), msg(wDel2));
+  await prisma.document.delete({ where: { id: wDoc.id } });
+  check('warranty case without ERP links can be deleted', (await R2.deleteSimple(md, 'warranties', wr.id)).ok);
+  // order: CV submission (RESTRICT in the database), ERP documents
+  const go = await MUT.saveOrder(staff, { client: client.name, country: 'Nepal', trade: 'DBTEST Guard ' + stamp, qty: '2', status: 'New Order' });
+  const gOrd = (await prisma.order.findFirst({ where: { workspace: ws, trade: 'DBTEST Guard ' + stamp } }))!;
+  const sub = await prisma.cvSubmission.create({ data: { workspace: ws, code: 'CST-' + stamp, orderId: gOrd.id, clientId: client.id } });
+  await prisma.cvSubmissionItem.create({ data: { submissionId: sub.id, candidateId: gc.id } });
+  const oDel = await MUT.deleteOrder(md, gOrd.id), csDel = await MUT.deleteCandidate(md, gc.id);
+  check('order with a CV submission: delete refused with a clear message (was a raw database error)', go.ok && bad(oDel) && /CV submission/.test(msg(oDel)) && !!(await prisma.order.findUnique({ where: { id: gOrd.id } })), msg(oDel));
+  check('candidate on a CV submission: delete refused; submission line kept', bad(csDel) && /CV submission/.test(msg(csDel)) && (await prisma.cvSubmissionItem.count({ where: { submissionId: sub.id } })) === 1, msg(csDel));
+  await prisma.cvSubmission.delete({ where: { id: sub.id } });
+  const oDoc = await doc({ orderId: gOrd.id });
+  const oDel2 = await MUT.deleteOrder(md, gOrd.id);
+  check('order with ERP documents: delete refused; order and document kept', bad(oDel2) && /document/.test(msg(oDel2)) && !(await gone(oDoc.id)), msg(oDel2));
+  await prisma.document.delete({ where: { id: oDoc.id } });
+  check('order and candidate without ERP links can be deleted', (await MUT.deleteOrder(md, gOrd.id)).ok && (await MUT.deleteCandidate(md, gc.id)).ok);
+  // visit: visiting card + CRM follow-up; a visit recorded in the CRM
+  await R2.saveVisit(staff, { client: client.name, date: '2026-11-05', outcome: 'Follow-up', contact: 'GUARD-' + stamp });
+  const gv = (await prisma.visit.findFirst({ where: { workspace: ws, contact: 'GUARD-' + stamp } }))!;
+  const vDoc = await doc({ visitId: gv.id });
+  const fu = await prisma.followUp.create({ data: { workspace: ws, clientId: client.id, visitId: gv.id, scheduleType: 'DAYS_2', note: 'DBTEST' } });
+  const vDel = await R2.deleteSimple(md, 'visits', gv.id);
+  check('visit with a visiting card and a CRM follow-up: delete refused; nothing removed or unlinked', bad(vDel) && /CRM follow-up/.test(msg(vDel)) && !(await gone(vDoc.id)) && (await prisma.followUp.findUnique({ where: { id: fu.id } }))?.visitId === gv.id, msg(vDel));
+  await prisma.document.delete({ where: { id: vDoc.id } }); await prisma.followUp.delete({ where: { id: fu.id } });
+  await prisma.visit.update({ where: { id: gv.id }, data: { userId: staffUser.id } });
+  check('a visit recorded in the Marketing CRM cannot be deleted here', bad(await R2.deleteSimple(md, 'visits', gv.id)));
+  await prisma.visit.update({ where: { id: gv.id }, data: { userId: null } });
+  check('a Next.js visit without CRM links can be deleted', (await R2.deleteSimple(md, 'visits', gv.id)).ok);
+  // client: CRM lead + contact
+  await MUT.saveClient(staff, { name: 'DBTEST Guard Co ' + stamp, stage: 'Prospect' });
+  const gcl = (await prisma.client.findFirst({ where: { workspace: ws, name: 'DBTEST Guard Co ' + stamp } }))!;
+  const lead = await prisma.lead.create({ data: { workspace: ws, code: 'LDT-' + stamp, clientId: gcl.id } });
+  const ct = await prisma.clientContact.create({ data: { workspace: ws, clientId: gcl.id, name: 'DBTEST Contact' } });
+  const clDel = await MUT.deleteClient(md, gcl.id);
+  check('company with a CRM lead and contact: delete refused with a clear message (was a raw database error)', bad(clDel) && /CRM lead/.test(msg(clDel)) && /CRM contact/.test(msg(clDel)) && !!(await prisma.clientContact.findUnique({ where: { id: ct.id } })), msg(clDel));
+  await prisma.lead.delete({ where: { id: lead.id } }); await prisma.clientContact.delete({ where: { id: ct.id } });
+  check('company without CRM data can be deleted', (await MUT.deleteClient(md, gcl.id)).ok);
+  // domestic case: ERP documents (RESTRICT in the database)
+  const dmk = await R2.saveDomestic(staff, { customer: 'DBTEST Guard Sponsor ' + stamp, category: 'Housemaid', origin: 'Philippines', status: 'Customer Enquiry', sponsor_type: 'Qatari Citizen' });
+  const gd = (await prisma.domesticCase.findFirst({ where: { workspace: ws, customer: 'DBTEST Guard Sponsor ' + stamp } }))!;
+  const dDoc = await doc({ domesticCaseId: gd.id });
+  const dDel = await R2.deleteSimple(md, 'domestic', gd.id);
+  check('domestic case with ERP documents: delete refused (ERP wording, no database error)', dmk.ok && bad(dDel) && /Archive it/.test(msg(dDel)) && !!(await prisma.domesticCase.findUnique({ where: { id: gd.id } })), msg(dDel));
+  await prisma.document.delete({ where: { id: dDoc.id } });
+  check('domestic case without ERP documents can be deleted', (await R2.deleteSimple(md, 'domestic', gd.id)).ok);
+  // CV intake item: stored CV file
+  await R3.addCvItems(staff, [{ ...cvItem, filename: `guard_${stamp}.txt` }]);
+  const gi = (await prisma.cvIntakeItem.findFirst({ where: { workspace: ws, filename: `guard_${stamp}.txt` } }))!;
+  const iDoc = await doc({ cvIntakeId: gi.id });
+  const iDel = await R3.deleteCvItem(staff, gi.id);
+  check('CV intake item with a stored CV file: delete refused; file record kept', bad(iDel) && /CV file/.test(msg(iDel)) && !(await gone(iDoc.id)), msg(iDel));
+  await prisma.document.delete({ where: { id: iDoc.id } }); await prisma.fileObject.delete({ where: { id: fo.id } });
+  check('CV intake item without stored files can be deleted', (await R3.deleteCvItem(staff, gi.id)).ok);
+  // defence in depth: any foreign-key error from a delete becomes a readable refusal, and nothing is deleted
+  const fk = await MUT.safeDelete(async () => { await prisma.client.delete({ where: { id: client.id } }); return { ok: true }; });
+  check('a foreign-key error is turned into a clear message (no raw database error)', bad(fk) && msg(fk).includes(MUT.LINKED_RECORDS) && !!(await prisma.client.findUnique({ where: { id: client.id } })), msg(fk));
 
   // workspace tools
   check('STAFF cannot reset demo or clear a workspace', bad(await R3.resetDemo(staff)) && bad(await R3.clearWorkspace(staff)));

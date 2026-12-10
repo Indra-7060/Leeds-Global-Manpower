@@ -6,7 +6,7 @@ import { validateInput } from '@/lib/forms';
 import { canonicalCountry, looksLikeSecret } from '@/lib/domain/rules';
 import { financeLock, OPEN_ALLOCATION_STATUSES } from '@/lib/domain/finance-guards';
 import { norm } from '@/lib/util';
-import { d, fail, findClient, log, type Actor, type Result, type Tx } from './mutations';
+import { d, fail, findClient, log, safeDelete, type Actor, type Result, type Tx } from './mutations';
 import { clearWorkspaceData, seedDemoWorkspace } from './seed';
 
 const NO_FINANCE = 'Finance is restricted to the Managing Director and Admin Manager.';
@@ -46,14 +46,14 @@ export async function saveFinance(a: Actor, input: Record<string, unknown>, id?:
 
 export async function deleteFinance(a: Actor, id: number): Promise<Result> {
   if (!can(a.role, 'finance.view')) return fail({ _: NO_FINANCE });
-  return prisma.$transaction(async tx => {
+  return safeDelete(() => prisma.$transaction(async tx => {
     const { f, lock } = await financeLockOf(tx, id, a.workspace);
     if (!f) return fail({ _: 'Transaction not found.' });
     if (lock) return fail({ _: lock.message });
     await tx.financeEntry.delete({ where: { id } });
     await log(tx, a, 'finance', '', f.client, `Transaction ${f.party} ${f.amount} deleted`);
     return { ok: true } as Result;
-  });
+  }));
 }
 
 export async function clearFinance(a: Actor): Promise<Result> {
@@ -82,13 +82,13 @@ export async function saveCredential(a: Actor, input: Record<string, unknown>, i
   });
 }
 export async function deleteCredential(a: Actor, id: number): Promise<Result> {
-  return prisma.$transaction(async tx => {
+  return safeDelete(() => prisma.$transaction(async tx => {
     const r = await tx.credentialRecord.findFirst({ where: { id, workspace: a.workspace }, include: { client: true } });
     if (!r) return fail({ _: 'Record not found.' });
     await tx.credentialRecord.delete({ where: { id } });
     await log(tx, a, 'credentials', '', r.client.name, `Credential record for ${r.client.name} deleted`);
     return { ok: true } as Result;
-  });
+  }));
 }
 
 // ───────────── CV intake ─────────────
@@ -114,10 +114,17 @@ export async function setCvStatus(a: Actor, id: number, status: string): Promise
   return { ok: true };
 }
 export async function deleteCvItem(a: Actor, id: number): Promise<Result> {
-  const row = await prisma.cvIntakeItem.findFirst({ where: { id, workspace: a.workspace } });
-  if (!row) return fail({ _: 'Record not found.' });
-  await prisma.cvIntakeItem.delete({ where: { id } });
-  return { ok: true };
+  return safeDelete(() => prisma.$transaction(async tx => {
+    const row = await tx.cvIntakeItem.findFirst({ where: { id, workspace: a.workspace } });
+    if (!row) return fail({ _: 'Record not found.' });
+    // CV files received by the Recruitment ERP (e-mail import / upload) are stored as documents of the intake item and would be
+    // deleted with it; candidates created from it would lose the link. Keep the record (set its status, e.g. Ignored, instead).
+    const [docs, cands] = await Promise.all([tx.document.count({ where: { cvIntakeId: id } }), tx.candidate.count({ where: { cvIntakeId: id } })]);
+    const linked = [docs && `${docs} stored CV file version(s)`, cands && `${cands} candidate(s) created from it`].filter(Boolean);
+    if (linked.length) return fail({ _: `This CV intake record has ${linked.join(' and ')} in the Recruitment ERP and is kept for the record – set its status (e.g. Ignored) instead of deleting it.` });
+    await tx.cvIntakeItem.delete({ where: { id } });
+    return { ok: true } as Result;
+  }));
 }
 
 // ───────────── users ─────────────
@@ -161,7 +168,7 @@ export async function changeOwnPassword(a: Actor, current: string, next: string)
   if (!(await bcrypt.compare(current, u.passwordHash))) return fail({ current: 'Current password is incorrect.' });
   if (pwError(next)) return fail({ password: pwError(next) });
   if (norm(next) === norm(current)) return fail({ password: 'Choose a different password.' });
-  await prisma.user.update({ where: { id: a.userId }, data: { passwordHash: await bcrypt.hash(next, 10) } });
+  await prisma.user.update({ where: { id: a.userId }, data: { passwordHash: await bcrypt.hash(next, 10), mustChangePassword: false } }); // same as the ERP's own change-password
   return { ok: true };
 }
 

@@ -32,7 +32,8 @@ export async function loadState(ws: Workspace): Promise<State> {
     clients: clients.map(c => m({ id: c.id, name: c.name, sector: c.sector, stage: c.stage, segment: c.segment, next_action: c.nextAction })),
     visits: visits.map(v => m({ id: v.id, client: v.client.name, contact: v.contact, date: dateToISO(v.date), outcome: v.outcome, pipeline_stage: v.pipelineStage, next_action: v.nextAction, salesperson: v.salesperson, notes: v.notes })),
     demands: demands.map(d => m({ id: d.code, dbId: d.id, client: d.client.name, order_id: d.order?.code ?? '', letter_date: dateToISO(d.letterDate), countries: d.countries, trades: d.trades, quantities: d.quantities,
-      nationality: d.nationality, salary_benefits: d.salaryBenefits, signed: d.signed, agency_allocation: d.agencyAllocation, status: d.status })),
+      nationality: d.nationality, salary_benefits: d.salaryBenefits, signed: d.signed, agency_allocation: d.agencyAllocation, status: d.status,
+      archived: dateToISO(d.archivedAt), archive_reason: d.archiveReason ?? '' })), // archived in the Recruitment ERP → read-only here
     orders: orders.map(o => m({ id: o.code, dbId: o.id, client: o.client.name, country: o.country, trade: o.trade, qty: o.qty, status: o.status, agency: o.agency, _key: o.importKey ?? '', _src: o.sourceFile ? { file: o.sourceFile, row: o.sourceRow } : null })),
     allocations: allocations.map(a => m({ id: a.id, agency: a.agency, country: a.country, order_id: a.order.code, allocated: a.allocated, status: a.status })),
     candidates: candidates.map(c => m({ id: c.code, dbId: c.id, name: c.name, passport: c.passport, client: c.client.name, order_id: c.order?.code ?? '', country: c.country, agency: c.agency, trade: c.trade, status: c.status,

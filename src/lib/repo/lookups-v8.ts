@@ -16,8 +16,9 @@ export async function v8Lookups(ws: Workspace, role: RoleId): Promise<Lookups> {
     prisma.corporateVacancy.findMany({ where, include: { client: true }, orderBy: { code: 'asc' } }),
     prisma.corporatePlacement.findMany({ where, orderBy: { code: 'asc' } }),
     fin ? prisma.placementFee.findMany({ where, include: { placement: true }, orderBy: { id: 'asc' } }) : [],
-    fin ? prisma.serviceFeeTerm.findMany({ where, include: { client: true }, orderBy: { id: 'asc' } }) : [],
-    fin ? prisma.serviceFeeInvoice.findMany({ where, include: { term: { include: { client: true } } }, orderBy: { code: 'asc' } }) : [],
+    // invoice / receipt pickers: agreements archived and invoices cancelled in the Recruitment ERP are not offered (the server refuses them too)
+    fin ? prisma.serviceFeeTerm.findMany({ where: { ...where, archivedAt: null }, include: { client: true }, orderBy: { id: 'asc' } }) : [],
+    fin ? prisma.serviceFeeInvoice.findMany({ where: { ...where, cancelledAt: null, term: { archivedAt: null } }, include: { term: { include: { client: true } } }, orderBy: { code: 'asc' } }) : [],
     fin ? prisma.financeEntry.findMany({ where: { ...where, category: C.v8.allocationCategory, direction: 'Incoming', status: { not: 'CANCELLED' } }, include: { allocations: true }, orderBy: { date: 'desc' } }) : [], // allocation picker: cancelled deposits are not offered
     prisma.order.findMany({ where, include: { client: true }, orderBy: { code: 'asc' } }),
     prisma.candidate.findMany({ where, select: { id: true, code: true, name: true, client: { select: { name: true } } }, orderBy: { code: 'asc' } }),

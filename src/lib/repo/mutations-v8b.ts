@@ -4,7 +4,7 @@ import { C, can } from '@/lib/config';
 import { validateInput } from '@/lib/forms';
 import { canonicalCountry } from '@/lib/domain/rules';
 import { norm } from '@/lib/util';
-import { fail, log, type Actor, type Result } from './mutations';
+import { fail, log, safeDelete, type Actor, type Result } from './mutations';
 
 /** Agency register, contract archive and editable lists (second batch of V8 write functions). */
 
@@ -26,14 +26,16 @@ export async function saveAgency(a: Actor, input: Record<string, unknown>, id?: 
 }
 
 export async function deleteAgency(a: Actor, id: number): Promise<Result> {
-  return prisma.$transaction(async tx => {
+  return safeDelete(() => prisma.$transaction(async tx => {
     const x = await tx.agency.findFirst({ where: { id, workspace: a.workspace } }); if (!x) return fail({ _: 'Agency not found.' });
-    const [al, ca, or] = await Promise.all([tx.agencyAllocation.count({ where: { workspace: a.workspace, agency: x.name } }), tx.candidate.count({ where: { workspace: a.workspace, agency: x.name } }), tx.order.count({ where: { workspace: a.workspace, agency: x.name } })]);
-    const refs = [[al, 'allocation(s)'], [ca, 'candidate(s)'], [or, 'order(s)']].filter(r => r[0] as number);
+    // orders are linked by name (Next.js) or by agencyId (Recruitment ERP); agency orders (ERP) block the delete in the database
+    const [al, ca, or, ao] = await Promise.all([tx.agencyAllocation.count({ where: { workspace: a.workspace, agency: x.name } }), tx.candidate.count({ where: { workspace: a.workspace, agency: x.name } }),
+      tx.order.count({ where: { workspace: a.workspace, OR: [{ agency: x.name }, { agencyId: id }] } }), tx.agencyOrder.count({ where: { agencyId: id } })]);
+    const refs = [[al, 'allocation(s)'], [ca, 'candidate(s)'], [or, 'order(s)'], [ao, 'agency order(s) in the Recruitment ERP']].filter(r => r[0] as number);
     if (refs.length) return fail({ _: `${x.name} is used by ${refs.map(r => `${r[0]} ${r[1]}`).join(', ')}. Change those first.` });
     await tx.agency.delete({ where: { id } }); await log(tx, a, 'agencies', '', '', `Agency ${x.name} removed from the register`);
     return { ok: true } as Result;
-  });
+  }));
 }
 
 // ───────────── contract archive (never a delete) ─────────────
@@ -41,7 +43,8 @@ export async function setContractArchived(a: Actor, id: number, archived: boolea
   if (!can(a.role, 'contracts.manage')) return fail({ _: 'Contracts are managed by the Managing Director and Admin Manager.' });
   return prisma.$transaction(async tx => {
     const c = await tx.contract.findFirst({ where: { id, workspace: a.workspace } }); if (!c) return fail({ _: 'Contract not found.' });
-    await tx.contract.update({ where: { id }, data: { archivedAt: archived ? new Date() : null } });
+    // keep the Recruitment ERP's archive trail in step: who archived it (this app records no reason), and a restore clears both
+    await tx.contract.update({ where: { id }, data: archived ? { archivedAt: new Date(), archivedById: a.userId, archiveReason: 'Archived in the Next.js Contract Library (no reason entered)' } : { archivedAt: null, archivedById: null, archiveReason: null } });
     await log(tx, a, 'contracts', c.code, '', `Contract ${c.code} ${archived ? 'archived (files kept)' : 'restored from the archive'}`);
     return { ok: true, code: c.code } as Result;
   });

@@ -19,7 +19,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   if (!user || !user.active || !ok) return { error: 'E-mail or password is incorrect.' };
   // Accounts made for the separate Marketing CRM / Recruitment ERP websites (mkt_* / rec_* roles) cannot use this app.
   if (!C.roles.some(r => r.id === user.role)) return { error: 'This account is for the Marketing CRM / Recruitment ERP websites.' };
-  await createSession({ userId: user.id, role: user.role as RoleId, name: user.name, email: user.email });
+  await createSession({ userId: user.id, role: user.role as RoleId, name: user.name, email: user.email, passwordHash: user.passwordHash });
   redirect('/');
 }
 

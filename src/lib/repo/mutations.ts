@@ -27,6 +27,23 @@ export async function findClient(tx: Tx, ws: Workspace, name: string) {
 }
 export const d = (s: string | null | undefined) => isoToDate(s || null);
 
+/**
+ * Deletes run on a database shared with the Recruitment ERP / Marketing CRM websites. Each delete checks what is linked first
+ * (and refuses with a clear message); this wrapper is the second line of defence: a foreign-key error from the database
+ * (Prisma P2003 / P2014) is turned into a readable refusal instead of a raw database error. Nothing is deleted in that case
+ * (the transaction is rolled back).
+ */
+export const LINKED_RECORDS = 'This record is still linked to other records (for example uploaded documents, CRM data, CV submissions or finance rows) and cannot be deleted. Remove or unlink those first.';
+export function isForeignKeyError(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  if (code === 'P2003' || code === 'P2014') return true;
+  return /foreign key constraint|ER_ROW_IS_REFERENCED/i.test(String((e as { message?: unknown } | null)?.message ?? ''));
+}
+export async function safeDelete(run: () => Promise<Result>): Promise<Result> {
+  try { return await run(); } catch (e) { if (isForeignKeyError(e)) return fail({ _: LINKED_RECORDS }); throw e; }
+}
+const listed = (items: [number, string][]) => items.filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`);
+
 // ───────────── clients ─────────────
 
 export async function saveClient(a: Actor, input: Record<string, unknown>, id?: number): Promise<Result> {
@@ -51,17 +68,22 @@ export async function saveClient(a: Actor, input: Record<string, unknown>, id?: 
 }
 
 export async function deleteClient(a: Actor, id: number): Promise<Result> {
-  return prisma.$transaction(async tx => {
+  return safeDelete(() => prisma.$transaction(async tx => {
     const c = await tx.client.findFirst({ where: { id, workspace: a.workspace } });
     if (!c) return fail({ _: 'Client not found.' });
-    const [o, cand, v, dl, vac, con, svc] = await Promise.all([tx.order.count({ where: { clientId: id } }), tx.candidate.count({ where: { clientId: id } }), tx.visit.count({ where: { clientId: id } }), tx.demandLetter.count({ where: { clientId: id } }),
-      tx.corporateVacancy.count({ where: { clientId: id } }), tx.contract.count({ where: { clientId: id } }), tx.serviceFeeTerm.count({ where: { clientId: id } })]);
-    const refs = [[o, 'order(s)'], [cand, 'candidate(s)'], [v, 'visit(s)'], [dl, 'demand letter(s)'], [vac, 'vacancy(ies)'], [con, 'contract(s)'], [svc, 'service-charge agreement(s)']].filter(x => x[0] as number);
-    if (refs.length) return fail({ _: 'Client is used by ' + refs.map(x => `${x[0]} ${x[1]}`).join(', ') + '. Remove or reassign those first.' });
+    const w = { clientId: id };
+    const [o, cand, v, dl, vac, con, svc, iv, cred] = await Promise.all([tx.order.count({ where: w }), tx.candidate.count({ where: w }), tx.visit.count({ where: w }), tx.demandLetter.count({ where: w }),
+      tx.corporateVacancy.count({ where: w }), tx.contract.count({ where: w }), tx.serviceFeeTerm.count({ where: w }), tx.interview.count({ where: w }), tx.credentialRecord.count({ where: w })]);
+    // shared with the Marketing CRM / Recruitment ERP: deleting the company would delete (contacts, follow-ups, documents) or block on (leads, submissions, quotas) these
+    const [lead, req, conv, ct, fu, docs, quota, sub] = await Promise.all([tx.lead.count({ where: w }), tx.leadRequirement.count({ where: w }), tx.leadConversion.count({ where: w }), tx.clientContact.count({ where: w }),
+      tx.followUp.count({ where: w }), tx.document.count({ where: w }), tx.visaQuota.count({ where: w }), tx.cvSubmission.count({ where: w })]);
+    const refs = listed([[o, 'order(s)'], [cand, 'candidate(s)'], [v, 'visit(s)'], [dl, 'demand letter(s)'], [vac, 'vacancy(ies)'], [con, 'contract(s)'], [svc, 'service-charge agreement(s)'], [iv, 'interview(s)'], [cred, 'credential record(s)'],
+      [lead, 'CRM lead(s)'], [req, 'CRM requirement line(s)'], [conv, 'lead conversion(s)'], [ct, 'CRM contact(s)'], [fu, 'CRM follow-up(s)'], [docs, 'uploaded document(s) (e.g. visiting cards)'], [quota, 'visa quota(s)'], [sub, 'CV submission(s)']]);
+    if (refs.length) return fail({ _: 'Client is used by ' + refs.join(', ') + '. Remove or reassign those first.' });
     await tx.client.delete({ where: { id } });
     await log(tx, a, 'clients', '', c.name, `Client ${c.name} deleted`);
     return { ok: true } as Result;
-  });
+  }));
 }
 
 // ───────────── orders ─────────────
@@ -93,15 +115,23 @@ export async function saveOrder(a: Actor, input: Record<string, unknown>, id?: n
 }
 
 export async function deleteOrder(a: Actor, id: number): Promise<Result> {
-  return prisma.$transaction(async tx => {
+  return safeDelete(() => prisma.$transaction(async tx => {
     const o = await tx.order.findFirst({ where: { id, workspace: a.workspace }, include: { client: true } });
     if (!o) return fail({ _: 'Order not found.' });
     const [c, al, dl] = await Promise.all([tx.candidate.count({ where: { orderId: id } }), tx.agencyAllocation.count({ where: { orderId: id } }), tx.demandLetter.count({ where: { orderId: id } })]);
     if (c || al || dl) return fail({ _: `Order is linked to ${c} candidate(s), ${al} allocation(s), ${dl} demand letter(s). Remove or unlink them first.` });
+    // Recruitment ERP links (server/src/routes/erp/orders.ts delete): a delete would remove (documents), fail on (CV submissions) or silently
+    // unlink these. Finance links (finance entries / allocations, agency orders, service-charge terms) are left to client decision A2.
+    const w = { orderId: id };
+    const [sub, docs, quota, iv, con, war, req] = await Promise.all([tx.cvSubmission.count({ where: w }), tx.document.count({ where: w }), tx.visaQuota.count({ where: w }), tx.interview.count({ where: w }),
+      tx.contract.count({ where: w }), tx.warrantyCase.count({ where: w }), tx.leadRequirement.count({ where: w })]);
+    const linked = listed([[sub, 'CV submission(s)'], [docs, 'document(s)'], [quota, 'visa quota(s)'], [iv, 'interview(s)'], [con, 'contract(s)'], [war, 'warranty case(s)']]);
+    if (linked.length) return fail({ _: `Order ${o.code} cannot be deleted because it is linked to ${linked.join(', ')} – set its status to Closed instead.` });
+    if (o.leadId || req) return fail({ _: 'This order came from a marketing lead and is kept for the transfer history – set its status to Closed instead.' });
     await tx.order.delete({ where: { id } });
     await log(tx, a, 'orders', o.code, o.client.name, `Order ${o.code} deleted`);
     return { ok: true } as Result;
-  });
+  }));
 }
 
 // ───────────── candidates ─────────────
@@ -138,13 +168,18 @@ export async function saveCandidate(a: Actor, input: Record<string, unknown>, id
 }
 
 export async function deleteCandidate(a: Actor, id: number): Promise<Result> {
-  return prisma.$transaction(async tx => {
+  return safeDelete(() => prisma.$transaction(async tx => {
     const c = await tx.candidate.findFirst({ where: { id, workspace: a.workspace }, include: { client: true } });
     if (!c) return fail({ _: 'Candidate not found.' });
-    await tx.candidate.delete({ where: { id } }); // stage history + travel record cascade; warranty links are cleared
+    // Recruitment ERP data a delete would remove (documents and CV-submission lines cascade) or orphan (a warranty case's replacement
+    // worker and the CV-intake origin are plain ids). Wording from server/src/routes/erp/candidates.ts delete.
+    const [docs, sub, repl] = await Promise.all([tx.document.count({ where: { candidateId: id } }), tx.cvSubmissionItem.count({ where: { candidateId: id } }), tx.warrantyCase.count({ where: { replacementCandidateId: id } })]);
+    const linked = [...listed([[docs, 'document version(s)'], [sub, 'CV submission(s)'], [repl, 'warranty case(s) that name it as the replacement']]), ...(c.cvIntakeId ? ['a CV-intake record it was created from'] : [])];
+    if (linked.length) return fail({ _: `Candidate ${c.code} cannot be deleted while it has ${linked.join(', ')}. Remove or move those first.` });
+    await tx.candidate.delete({ where: { id } }); // stage history + travel record + ERP process tracker cascade; warranty links are cleared
     await log(tx, a, 'candidates', c.code, c.client.name, `Candidate ${c.code} ${c.name} deleted`);
     return { ok: true } as Result;
-  });
+  }));
 }
 
 /** Stage change — only moves allowed by the lifecycle (next / skip optional / reject). */

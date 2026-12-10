@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { readSession } from '@/lib/auth/session';
+import { verifiedUser } from '@/lib/auth/dal';
 import LoginForm from './login-form';
 import Icon from '@/components/icons';
 
@@ -13,7 +14,9 @@ const POINTS: [string, string][] = [
 ];
 
 export default async function LoginPage() {
-  if (await readSession()) redirect('/'); // already signed in
+  // already signed in — only if the account behind the cookie may really use the app (active, valid role, password unchanged);
+  // a leftover cookie of a disabled or deleted account stays here instead of bouncing between / and /login
+  if (await verifiedUser(await readSession())) redirect('/');
   return (
     <div className="login-split">
       <section className="login-art">

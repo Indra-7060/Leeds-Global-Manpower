@@ -18,7 +18,7 @@ import { LIST_KINDS } from '@/lib/repo/mutations-v8b';
 const TRAVEL = ['Visa Printed', 'Deployment Ready', 'Arrived', 'Joined', 'Warranty'];
 
 export default async function SettingsPage() {
-  const { user, ws } = await requireUser();
+  const { user, ws, mustChangePassword } = await requireUser();
   const s = await loadState(ws), today = todayISO();
   const listItems = await prisma.listItem.findMany({ where: { workspace: ws }, orderBy: { value: 'asc' } });
   const canLists = can(user.role, 'lists.manage');
@@ -45,6 +45,7 @@ export default async function SettingsPage() {
   return (
     <>
       <Heading title="Settings & Data" desc="Workspace, backups, data quality, users and configuration" />
+      {mustChangePassword && <Panel title="Change your password"><Notice>Your password was set by an administrator. Choose your own password before you continue.</Notice><PasswordForm /></Panel>}
       <Panel title="Workspace">
         <p>You are working in the <span className={`mode-pill ${ws === 'demo' ? 'mode-demo' : 'mode-live'}`} style={{ cursor: 'default' }}>{ws.toUpperCase()}</span> workspace.</p>
         <p className="muted">{ws === 'demo' ? 'The DEMO workspace holds fictional sample data. It is stored separately from the LIVE workspace (every record carries its workspace), and exports are labelled DEMO.' : 'The LIVE workspace holds the real business records and is completely separate from the DEMO data. Exports are labelled LIVE.'} {can(user.role, 'workspace.switch') ? 'Switch with the DEMO/LIVE button at the top of the page.' : 'Only the Managing Director or Admin Manager can switch workspace.'}</p>
@@ -69,7 +70,7 @@ export default async function SettingsPage() {
       <Panel title="Data Quality Checks">
         <Table head={['Check', 'Count', '']} rows={checks.map(([l, n, href]) => [l, <span key="n" className={`pill ${n ? 'orange' : 'green'}`}>{n}</span>, <Link key="v" className="btn ghost small" href={href}>View</Link>])} />
       </Panel>
-      <Panel title="My Account"><p className="muted">Signed in as {user.email} ({roleLabel(user.role)}).</p><PasswordForm /></Panel>
+      <Panel title="My Account"><p className="muted">Signed in as {user.email} ({roleLabel(user.role)}).</p>{!mustChangePassword && <PasswordForm />}</Panel>
       {users.length > 0 && <Panel title="Users"><UsersAdmin users={users} meId={user.userId} roles={C.roles} /></Panel>}
       <Panel title="Configuration in force (read-only)">
         <Table head={['Setting', 'Value', 'Origin']} rows={cfg} />
