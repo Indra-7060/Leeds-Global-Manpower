@@ -137,6 +137,10 @@ model Client {
   isRecruitmentClient Boolean  @default(true) // false = marketing prospect not yet handed to recruitment
   createdById         Int?
   assignedToId        Int?
+  // Archive (admin only, with reason). Archived companies are hidden from lists/lookups and cannot get new work; nothing linked is deleted.
+  archivedAt          DateTime?
+  archivedById        Int?
+  archiveReason       String?  @db.VarChar(190)
 
   createdBy    User?           @relation("ClientCreator", fields: [createdById], references: [id], onDelete: SetNull)
   assignedTo   User?           @relation("ClientAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
@@ -539,6 +543,12 @@ model FinanceEntry {
   method        String   @default("") @db.VarChar(30)
   status        String   @default("COMPLETED") @db.VarChar(12) // COMPLETED | PENDING | CANCELLED
   createdById   Int?
+  // Manual edit / cancel trail (the activity_log keeps the full before → after history).
+  updatedAt     DateTime?
+  updatedById   Int?
+  cancelledAt   DateTime?
+  cancelledById Int?
+  cancelReason  String?   @db.VarChar(190)
 
   allocations FinanceAllocation[]
   agencyOrder AgencyOrder?        @relation(fields: [agencyOrderId], references: [id], onDelete: Restrict)
@@ -889,6 +899,10 @@ model Agency {
   email     String   @default("")
   notes     String   @default("")
   createdAt DateTime @default(now())
+  // Archive (admin only, with reason). Archived agencies are hidden from lists and cannot be chosen for new orders; nothing linked is deleted.
+  archivedAt    DateTime?
+  archivedById  Int?
+  archiveReason String?   @db.VarChar(190)
 
   orders       Order[]
   agencyOrders AgencyOrder[]

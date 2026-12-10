@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Badge, Button, DL, DataTable, ErrorBox, Input, Loading, Modal, PageHeader, Select, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { ArchiveDialog, ArchivedBanner, Badge, Button, Checkbox, DL, DataTable, ErrorBox, Input, Loading, Modal, PageHeader, Select, Textarea, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { Section, TransferBadge, clean } from '../components/common';
 import { CompanyForm } from './Companies';
@@ -10,20 +10,23 @@ export default function CompanyDetail() {
   const { id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { can } = useAuth();
   const c = useLoad(() => api.get(`/companies/${id}`), [id]);
   useRealtime(['company:changed', 'order:changed'], c.reload);
-  const [edit, setEdit] = useState(false); const [order, setOrder] = useState(false); const [quota, setQuota] = useState(null);
+  const [edit, setEdit] = useState(false); const [order, setOrder] = useState(false); const [quota, setQuota] = useState(null); const [archiving, setArchiving] = useState(false); const [contact, setContact] = useState(null);
   if (c.error) return <ErrorBox error={c.error} />;
   if (!c.data) return <Loading />;
   const x = c.data;
   return (
     <>
       <PageHeader back={<Link to="/companies" className="mb-1 inline-block text-sm font-semibold text-primary">← Companies</Link>} title={x.name} subtitle={[x.industry || x.sector, x.city].filter(Boolean).join(' · ')}
-        actions={<><Button onClick={() => setOrder(true)}>+ New order</Button><Button variant="secondary" onClick={() => setEdit(true)}>Edit</Button></>} />
+        actions={<>{!x.archivedAt && <Button onClick={() => setOrder(true)}>+ New order</Button>}<Button variant="secondary" onClick={() => setEdit(true)}>Edit</Button>{!x.archivedAt && can('erp.admin') && <Button variant="ghost" onClick={() => setArchiving(true)}>Archive</Button>}</>} />
+      <ArchivedBanner record={x} canRestore={can('erp.admin')} onRestore={() => api.post(`/companies/${x.id}/restore`).then(() => { toast('Company restored'); c.reload(); }).catch(toast.error)} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Section className="lg:col-span-2">
           <div className="mb-3 flex gap-2">{x.isRecruitmentClient ? <Badge tone="green">Recruitment client</Badge> : <Badge tone="gold">Marketing prospect</Badge>}{x.crmStatus && <Badge>{x.crmStatus}</Badge>}</div>
           <DL items={[['Phone', x.phone], ['E-mail', x.email], ['CR number', x.crNo], ['Address', x.address], ['Website', x.website], ['Status', x.stage]]} />
         </Section>
-        <Section title="Contacts">{x.contacts.length ? <ul className="divide-y divide-line text-sm">{x.contacts.map((p) => <li key={p.id} className="py-2"><b>{p.name}</b><div className="text-muted">{[p.designation, p.phone, p.email].filter(Boolean).join(' · ')}</div></li>)}</ul> : <p className="text-sm text-muted">Contacts are added by marketing.</p>}</Section>
+        <Section title="Contacts" actions={<Button size="sm" variant="secondary" onClick={() => setContact({})}>+ Add</Button>}>{x.contacts.length ? <ul className="divide-y divide-line text-sm">{x.contacts.map((p) => (
+          <li key={p.id}><button type="button" className="w-full py-2 text-left hover:bg-surface-2" onClick={() => setContact(p)}><b>{p.name}</b> {p.isPrimary && <Badge tone="teal">Primary</Badge>}<div className="text-muted">{[p.designation, p.phone, p.email].filter(Boolean).join(' · ')}</div></button></li>))}</ul>
+          : <p className="text-sm text-muted">No contacts yet.</p>}</Section>
       </div>
       <Section title="Orders" className="mt-4">
         <DataTable rows={x.orders} onRowClick={(o) => nav(`/orders/${o.id}`)} empty="No orders yet" columns={[
@@ -41,8 +44,10 @@ export default function CompanyDetail() {
         <div className="flex flex-wrap gap-2">{x.leads.map((l) => <Link key={l.id} to={`/leads/${l.id}`} className="inline-flex items-center gap-2 rounded-xl border border-line px-3 py-1.5"><b className="text-primary">{l.code}</b><TransferBadge status={l.transferStatus} /></Link>)}</div>
         {x.visits.length > 0 && <ul className="mt-3 text-sm text-ink-2">{x.visits.map((v) => <li key={v.id}>{fmtDate(v.date)} · {v.user?.name} · {v.outcome}</li>)}</ul>}
       </Section>}
+      {archiving && <ArchiveDialog kind="company" name={x.name} onClose={() => setArchiving(false)} onArchive={async (reason) => { await api.post(`/companies/${x.id}/archive`, { reason }); setArchiving(false); toast('Company archived'); c.reload(); }} />}
       {edit && <CompanyForm company={x} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); c.reload(); toast('Saved'); }} />}
       {order && <OrderForm company={{ id: x.id, label: x.name }} onClose={() => setOrder(false)} onSaved={(o) => { setOrder(false); toast(`Order ${o.code} created`); nav(`/orders/${o.id}`); }} />}
+      {contact && <ContactForm companyId={x.id} contact={contact} canRemove={can('erp.admin')} onClose={() => setContact(null)} onSaved={(msg) => { setContact(null); toast(msg); c.reload(); }} />}
       {quota && <QuotaForm companyId={x.id} orders={x.orders} quota={quota} canDelete={can('erp.admin')} onClose={() => setQuota(null)} onSaved={() => { setQuota(null); c.reload(); }} />}
     </>
   );
@@ -66,6 +71,30 @@ function QuotaForm({ companyId, orders, quota, canDelete, onClose, onSaved }) {
         <Input label="Used" type="number" min="0" value={v.used} onChange={set('used')} />
         <Input label="Issue date" type="date" value={v.issueDate} onChange={set('issueDate')} />
         <Input label="Expiry date" type="date" value={v.expiryDate} onChange={set('expiryDate')} />
+      </div>
+      <div className="mt-3"><ErrorBox error={err} /></div>
+    </Modal>
+  );
+}
+function ContactForm({ companyId, contact, canRemove, onClose, onSaved }) {
+  const [v, setV] = useState({ name: contact.name || '', designation: contact.designation || '', phone: contact.phone || '', email: contact.email || '', notes: contact.notes || '', isPrimary: !!contact.isPrimary });
+  const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setV({ ...v, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try { const b = { ...v, email: v.email || undefined, isPrimary: contact.id ? v.isPrimary : v.isPrimary || undefined }; contact.id ? await api.put(`/companies/${companyId}/contacts/${contact.id}`, b) : await api.post(`/companies/${companyId}/contacts`, b); onSaved(contact.id ? 'Contact updated' : 'Contact added'); }
+    catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  const remove = async () => { if (!confirm(`Remove ${contact.name} from this company? Past visits keep the name they recorded.`)) return; try { await api.del(`/companies/${companyId}/contacts/${contact.id}`); onSaved('Contact removed'); } catch (e) { setErr(e); } };
+  return (
+    <Modal open onClose={onClose} title={contact.id ? 'Edit contact' : 'Add contact'} footer={<>{contact.id && canRemove && <Button variant="ghost" className="mr-auto text-bad" onClick={remove}>Remove</Button>}<Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input label="Name" required value={v.name} onChange={set('name')} error={err?.fields?.name} />
+        <Input label="Designation" value={v.designation} onChange={set('designation')} />
+        <Input label="Mobile" type="tel" value={v.phone} onChange={set('phone')} error={err?.fields?.phone} />
+        <Input label="E-mail" type="email" value={v.email} onChange={set('email')} error={err?.fields?.email} />
+        <Textarea label="Notes" className="sm:col-span-2" value={v.notes} onChange={set('notes')} />
+        <Checkbox label="Primary contact" checked={v.isPrimary} onChange={set('isPrimary')} />
       </div>
       <div className="mt-3"><ErrorBox error={err} /></div>
     </Modal>

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { activeCompany } from '../../services/archive';
 import { z } from 'zod';
 import { prisma, type Tx } from '../../db';
 import { isCrmAdmin } from '../../lib/auth';
@@ -133,7 +134,7 @@ r.post('/check-in', async (req, res) => {
   const visit = await prisma.$transaction(async (tx) => {
     let clientId = x.clientId;
     if (!clientId) clientId = (await findOrCreateCompany(tx, req.ws, { ...x.company!, assignedToId: req.user.id }, req.user.id)).id;
-    else if (!(await tx.client.findFirst({ where: { id: clientId, workspace: req.ws } }))) throw notFound('Company not found');
+    else await activeCompany(tx, req.ws, clientId);
     return tx.visit.create({ data: { workspace: req.ws, clientId: clientId!, userId: req.user.id, salesperson: req.user.name, date: today(), checkInAt: new Date(), status: 'IN_PROGRESS', outcome: '', purpose: x.purpose ?? '', checkInLat: x.lat, checkInLng: x.lng, location: x.location ?? '' } });
   });
   await audit(req, 'VISIT_CHECK_IN', 'visits', visit.id, `${req.user.name} checked in at company visit #${visit.id}`);
@@ -165,7 +166,7 @@ r.post('/', async (req, res) => {
   const out = await prisma.$transaction(async (tx) => {
     let clientId = base.clientId;
     if (!clientId) clientId = (await findOrCreateCompany(tx, req.ws, { ...base.company!, assignedToId: userId }, req.user.id)).id;
-    else if (!(await tx.client.findFirst({ where: { id: clientId, workspace: req.ws } }))) throw notFound('Company not found');
+    else await activeCompany(tx, req.ws, clientId);
     const v = await tx.visit.create({ data: { workspace: req.ws, clientId: clientId!, userId, salesperson: who.name, date: dateOnly(base.visitDate)!, outcome: x.outcome, checkInAt: localToUtc(base.visitDate, base.checkInTime), checkOutAt: localToUtc(base.visitDate, base.checkOutTime), status: 'COMPLETED' } });
     return applyReport(tx, req, v, x);
   });

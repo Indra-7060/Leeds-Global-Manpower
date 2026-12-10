@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { assertActiveCompany } from '../../services/archive';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { isCrmAdmin, requirePerm } from '../../lib/auth';
@@ -40,6 +41,7 @@ r.get('/:id', async (req, res) => res.json(await load(req, intId(req.params.id))
 r.post('/', async (req, res) => {
   const x = parse(z.object({ clientId: z.coerce.number().int().min(1), title: optStr(190), notes: optStr(20000), requirements: z.array(requirementBody).min(1, 'Add at least one requirement').max(50) }), req.body);
   const client = await prisma.client.findFirst({ where: { id: x.clientId, workspace: req.ws } });
+  assertActiveCompany(client);
   if (!client) throw notFound('Company not found');
   const lead = await prisma.$transaction(async (tx) => {
     const code = await nextCode(tx, req.ws, 'lead', 'LD', (c) => tx.lead.findUnique({ where: { workspace_code: { workspace: req.ws, code: c } } }));

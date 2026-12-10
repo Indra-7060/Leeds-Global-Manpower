@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { assertActiveCompany } from '../../services/archive';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { isCrmAdmin } from '../../lib/auth';
@@ -56,7 +57,9 @@ async function load(req: any, id: number) {
 /** Standalone follow-up (e.g. after a phone call). */
 r.post('/', async (req, res) => {
   const x = parse(z.object({ clientId: z.coerce.number().int().min(1), type: z.enum(FOLLOW_KEYS), dueAt: optStr(40), note: optStr(2000), assignedToId: optId() }), req.body);
-  if (!(await prisma.client.findFirst({ where: { id: x.clientId, workspace: req.ws } }))) throw notFound('Company not found');
+  const fc = await prisma.client.findFirst({ where: { id: x.clientId, workspace: req.ws } });
+  if (!fc) throw notFound('Company not found');
+  assertActiveCompany(fc);
   const f = await prisma.followUp.create({ data: { workspace: req.ws, clientId: x.clientId, assignedToId: isCrmAdmin(req.user) && x.assignedToId ? x.assignedToId : req.user.id, createdById: req.user.id, scheduleType: x.type, dueAt: dueFor(x.type, x.dueAt), note: x.note ?? '' }, include });
   await audit(req, 'FOLLOW_UP_CREATED', 'followups', f.id, `Follow-up for ${f.client.name}: ${followLabel(f.scheduleType)}`, { client: f.client.name });
   emitApp('CRM', 'followup:changed', {});

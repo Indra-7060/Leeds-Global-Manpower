@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Badge, Button, Card, CardBody, DataTable, ErrorBox, Input, Modal, PageHeader, Pager, Select, Tabs, Textarea, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { Badge, Button, Card, CardBody, Checkbox, DataTable, ErrorBox, Input, Modal, PageHeader, Pager, Select, Tabs, Textarea, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { OutcomeBadge, useMeta } from '../components/common';
 
 export default function Companies() {
   const nav = useNavigate(); const toast = useToast(); const { can } = useAuth(); const meta = useMeta();
   const admin = can('crm.admin');
-  const [q, setQ] = useState({ q: '', scope: admin ? 'all' : 'mine', status: '', page: 1 });
+  const [q, setQ] = useState({ q: '', scope: admin ? 'all' : 'mine', status: '', archived: '', page: 1 });
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
   const rows = useLoad(() => api.get(`/companies?${qs}`), [qs]);
   useRealtime(['company:changed', 'visit:changed'], rows.reload);
@@ -19,10 +19,11 @@ export default function Companies() {
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3">
         <Input label="Search" placeholder="Name, city, phone, contact" className="sm:col-span-2" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
         <Select label="Latest outcome" placeholder="Any" options={meta.data?.outcomes || []} value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value, page: 1 })} />
+        <Checkbox label="Show archived only" checked={q.archived === '1'} onChange={(e) => setQ({ ...q, archived: e.target.checked ? '1' : '', page: 1 })} />
       </CardBody></Card>
       <ErrorBox error={rows.error} />
       <DataTable rows={rows.data?.items || []} onRowClick={(c) => nav(`/companies/${c.id}`)} empty="No companies found" columns={[
-        { key: 'name', label: 'Company', render: (c) => <span className="font-semibold">{c.name}</span> },
+        { key: 'name', label: 'Company', render: (c) => <span className="font-semibold">{c.name} {c.archivedAt && <Badge tone="red">Archived</Badge>}</span> },
         { key: 'industry', label: 'Industry', hideMobile: true, render: (c) => c.industry || c.sector || '—' },
         { key: 'city', label: 'City' },
         { key: 'crmStatus', label: 'Latest outcome', render: (c) => <OutcomeBadge outcome={c.crmStatus} /> },

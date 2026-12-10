@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Badge, Button, Card, CardBody, DL, ErrorBox, Input, Loading, Modal, PageHeader, Tabs, fmtDate, fmtDateTime, useAuth, useLoad, useRealtime, useToast, Checkbox } from '@lgm/shared';
+import { ArchiveDialog, ArchivedBanner, Badge, Button, Card, CardBody, DL, ErrorBox, Input, Loading, Modal, PageHeader, Tabs, fmtDate, fmtDateTime, useAuth, useLoad, useRealtime, useToast, Checkbox } from '@lgm/shared';
 import { api } from '../api';
 import { OutcomeBadge, TransferBadge } from '../components/common';
 import { CompanyForm } from './Companies';
@@ -11,7 +11,7 @@ export default function CompanyDetail() {
   const c = useLoad(() => api.get(`/companies/${id}`), [id]);
   useRealtime(['company:changed', 'visit:changed', 'followup:changed', 'lead:changed'], c.reload);
   const [tab, setTab] = useState('visits');
-  const [edit, setEdit] = useState(false); const [contact, setContact] = useState(null);
+  const [edit, setEdit] = useState(false); const [contact, setContact] = useState(null); const [archiving, setArchiving] = useState(false);
   if (c.error) return <ErrorBox error={c.error} />;
   if (!c.data) return <Loading />;
   const x = c.data;
@@ -20,7 +20,8 @@ export default function CompanyDetail() {
   return (
     <>
       <PageHeader back={<Link to="/companies" className="mb-1 inline-block text-sm font-semibold text-primary">← Companies</Link>} title={x.name} subtitle={[x.industry || x.sector, x.city].filter(Boolean).join(' · ')}
-        actions={<><Button onClick={checkIn}>📍 Check in here</Button>{canEdit && <Button variant="secondary" onClick={() => setEdit(true)}>Edit</Button>}</>} />
+        actions={<>{!x.archivedAt && <Button onClick={checkIn}>📍 Check in here</Button>}{canEdit && <Button variant="secondary" onClick={() => setEdit(true)}>Edit</Button>}{!x.archivedAt && can('crm.admin') && <Button variant="ghost" onClick={() => setArchiving(true)}>Archive</Button>}</>} />
+      <ArchivedBanner record={x} canRestore={can('crm.admin')} onRestore={() => api.post(`/companies/${x.id}/restore`).then(() => { toast('Company restored'); c.reload(); }).catch(toast.error)} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2"><CardBody>
           <div className="mb-4 flex flex-wrap gap-2"><OutcomeBadge outcome={x.crmStatus} />{x.isRecruitmentClient ? <Badge tone="green">Recruitment client</Badge> : <Badge>Prospect</Badge>}</div>
@@ -45,6 +46,7 @@ export default function CompanyDetail() {
           {tab === 'docs' && (x.documents.length === 0 ? <p className="text-sm text-muted">No files. Visiting cards are added from a visit.</p> : <CardList docs={x.documents} />)}
         </CardBody></Card>
       </div>
+      {archiving && <ArchiveDialog kind="company" name={x.name} onClose={() => setArchiving(false)} onArchive={async (reason) => { await api.post(`/companies/${x.id}/archive`, { reason }); setArchiving(false); toast('Company archived'); c.reload(); }} />}
       {edit && <CompanyForm company={x} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); c.reload(); toast('Company saved'); }} />}
       {contact && <ContactForm companyId={x.id} contact={contact} onClose={() => setContact(null)} onSaved={() => { setContact(null); c.reload(); }} />}
     </>

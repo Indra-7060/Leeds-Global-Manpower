@@ -7,7 +7,7 @@ import { clean } from '../components/common';
 /** Step 3 — companies first, then orders. */
 export default function Companies() {
   const nav = useNavigate(); const toast = useToast();
-  const [q, setQ] = useState({ q: '', all: '', page: 1 });
+  const [q, setQ] = useState({ q: '', all: '', archived: '', page: 1 });
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
   const rows = useLoad(() => api.get(`/companies?${qs}`), [qs]);
   useRealtime(['company:changed', 'order:changed'], rows.reload);
@@ -18,13 +18,14 @@ export default function Companies() {
       <Card className="mb-4"><CardBody className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <Input label="Search" className="flex-1" placeholder="Name or city" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
         <Checkbox label="Include marketing prospects" checked={q.all === '1'} onChange={(e) => setQ({ ...q, all: e.target.checked ? '1' : '', page: 1 })} />
+        <Checkbox label="Show archived only" checked={q.archived === '1'} onChange={(e) => setQ({ ...q, archived: e.target.checked ? '1' : '', page: 1 })} />
       </CardBody></Card>
       <ErrorBox error={rows.error} />
-      <DataTable rows={rows.data?.items || []} onRowClick={(c) => nav(`/companies/${c.id}`)} empty="No companies" columns={[
+      <DataTable rows={rows.data?.items || []} onRowClick={(c) => nav(`/companies/${c.id}`)} empty={q.archived ? 'No archived companies' : 'No companies'} columns={[
         { key: 'name', label: 'Company', render: (c) => <span className="font-semibold">{c.name}</span> },
         { key: 'sector', label: 'Sector', hideMobile: true, render: (c) => c.industry || c.sector || '—' },
         { key: 'city', label: 'City' },
-        { key: 'type', label: 'Type', render: (c) => c.isRecruitmentClient ? <Badge tone="green">Client</Badge> : <Badge tone="gold">Prospect</Badge> },
+        { key: 'type', label: 'Type', render: (c) => c.archivedAt ? <Badge tone="red">Archived</Badge> : c.isRecruitmentClient ? <Badge tone="green">Client</Badge> : <Badge tone="gold">Prospect</Badge> },
         { key: 'orders', label: 'Orders', align: 'right', render: (c) => c._count.orders },
         { key: 'cands', label: 'Candidates', align: 'right', render: (c) => c._count.candidates },
         { key: 'visas', label: 'Visa quotas', align: 'right', hideMobile: true, render: (c) => c._count.visaQuotas },

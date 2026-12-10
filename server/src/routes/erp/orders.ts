@@ -12,6 +12,7 @@ import { nextCode } from '../../services/numbering';
 import { audit } from '../../services/audit';
 import { emitApp } from '../../services/sockets';
 import { earned } from '../../services/process';
+import { agencyBlockers, archiveFilter, archivedByName, assertActiveAgency, assertActiveCompany } from '../../services/archive';
 
 const r = Router();
 const MONEY = ['ratePerHead', 'qvcFee', 'visaFee', 'salary', 'foodAllowance'] as const;
@@ -43,8 +44,10 @@ r.post('/', async (req, res) => {
   const x = parse(body, req.body);
   const client = await prisma.client.findFirst({ where: { id: x.clientId, workspace: req.ws } });
   if (!client) throw badRequest('Choose the company first', { clientId: 'Company is required' });
+  assertActiveCompany(client);
   if (!hasFinance(req.user)) for (const k of ['ratePerHead', 'qvcFee', 'visaFee'] as const) delete (x as any)[k];
   const agency = x.agencyId ? await prisma.agency.findFirst({ where: { id: x.agencyId, workspace: req.ws } }) : null;
+  assertActiveAgency(agency);
   const o = await prisma.$transaction(async (tx) => {
     const code = await nextCode(tx, req.ws, 'order', 'ORD', (c) => tx.order.findUnique({ where: { workspace_code: { workspace: req.ws, code: c } } }));
     if (!client.isRecruitmentClient) await tx.client.update({ where: { id: client.id }, data: { isRecruitmentClient: true, stage: 'Active' } });
@@ -81,7 +84,7 @@ r.put('/:id', async (req, res) => {
   if (x.clientId && x.clientId !== o.clientId) throw conflict('The company of an order cannot be changed – create a new order instead');
   const { clientId: _c, orderDate, agencyId, ...rest } = x;
   const data: any = defined({ ...rest, country: x.country ? canonicalCountry(x.country) : undefined, orderDate: orderDate === undefined ? undefined : dateOnly(orderDate) });
-  if (agencyId !== undefined) { const a = agencyId ? await prisma.agency.findFirst({ where: { id: agencyId, workspace: req.ws } }) : null; data.agencyId = a?.id ?? null; data.agency = a?.name ?? ''; }
+  if (agencyId !== undefined) { const a = agencyId ? await prisma.agency.findFirst({ where: { id: agencyId, workspace: req.ws } }) : null; if (a && a.id !== o.agencyId) assertActiveAgency(a); data.agencyId = a?.id ?? null; data.agency = a?.name ?? ''; }
   const u = await prisma.order.update({ where: { id: o.id }, data });
   await audit(req, 'ORDER_UPDATED', 'orders', o.id, `Order ${o.code} updated${x.status && x.status !== o.status ? ` (status ${o.status} → ${x.status})` : ''}`, { code: o.code });
   emitApp('ERP', 'order:changed', { id: o.id });
@@ -102,11 +105,12 @@ r.delete('/:id', async (req, res) => {
 /** Overseas agencies register (existing agencies table). */
 export const agencies = Router();
 const agencyBody = z.object({ name: reqStr(190), country: optStr(60), contact: optStr(190), phone: optStr(40), email: optStr(190), notes: optStr(2000) });
-agencies.get('/', async (req, res) => res.json(await prisma.agency.findMany({ where: { workspace: req.ws }, orderBy: { name: 'asc' }, include: { _count: { select: { orders: true, agencyOrders: true } } } })));
+agencies.get('/', async (req, res) => res.json(await prisma.agency.findMany({ where: { workspace: req.ws, ...archiveFilter(req.query.archived) }, orderBy: { name: 'asc' }, include: { _count: { select: { orders: true, agencyOrders: true } } } })));
 agencies.post('/', async (req, res) => {
   const x = parse(agencyBody, req.body);
   const nameKey = norm(x.name);
-  if (await prisma.agency.findUnique({ where: { workspace_nameKey: { workspace: req.ws, nameKey } } })) throw conflict('An agency with this name already exists');
+  const dup = await prisma.agency.findUnique({ where: { workspace_nameKey: { workspace: req.ws, nameKey } } });
+  if (dup) throw conflict(`An agency with this name already exists${dup.archivedAt ? ' (archived – an administrator can restore it)' : ''}`);
   const a = await prisma.agency.create({ data: { workspace: req.ws, name: x.name, nameKey, country: x.country ?? '', contact: x.contact ?? '', phone: x.phone ?? '', email: x.email ?? '', notes: x.notes ?? '' } });
   await audit(req, 'AGENCY_CREATED', 'agencyRecords', a.id, `Agency ${a.name} added`);
   res.status(201).json(a);
@@ -117,6 +121,36 @@ agencies.put('/:id', async (req, res) => {
   const x = parse(agencyBody.partial(), req.body);
   const data: any = defined({ country: x.country, contact: x.contact, phone: x.phone, email: x.email, notes: x.notes });
   if (x.name && x.name !== a.name) { data.name = x.name; data.nameKey = norm(x.name); }
-  res.json(await prisma.agency.update({ where: { id: a.id }, data }));
+  if (data.name) { const dup = await prisma.agency.findUnique({ where: { workspace_nameKey: { workspace: req.ws, nameKey: data.nameKey } } }); if (dup && dup.id !== a.id) throw conflict('An agency with this name already exists'); }
+  const u = await prisma.agency.update({ where: { id: a.id }, data });
+  await audit(req, 'AGENCY_UPDATED', 'agencyRecords', a.id, `Agency ${u.name} updated`);
+  res.json(u);
+});
+agencies.get('/:id', async (req, res) => {
+  const a = await prisma.agency.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: { _count: { select: { orders: true, agencyOrders: true } } } });
+  if (!a) throw notFound('Agency not found');
+  res.json({ ...a, archivedBy: await archivedByName(a) });
+});
+/** Archive / restore (administrators only, with a reason). Agencies used by open orders or unpaid agency orders cannot be archived. */
+agencies.post('/:id/archive', async (req, res) => {
+  if (!isErpAdmin(req.user)) throw forbidden('Only an administrator can archive an agency');
+  const a = await prisma.agency.findFirst({ where: { id: intId(req.params.id), workspace: req.ws } });
+  if (!a) throw notFound('Agency not found');
+  if (a.archivedAt) throw conflict('This agency is already archived');
+  const { reason } = parse(z.object({ reason: reqStr(190) }), req.body);
+  const blockers = await agencyBlockers(req.ws, a.id);
+  if (blockers.length) throw conflict(`${a.name} cannot be archived yet: ${blockers.join('; ')}.`, { blockers });
+  const u = await prisma.agency.update({ where: { id: a.id }, data: { archivedAt: new Date(), archivedById: req.user.id, archiveReason: reason } });
+  await audit(req, 'AGENCY_ARCHIVED', 'agencyRecords', a.id, `Agency ${a.name} archived: ${reason}`);
+  res.json(u);
+});
+agencies.post('/:id/restore', async (req, res) => {
+  if (!isErpAdmin(req.user)) throw forbidden('Only an administrator can restore an agency');
+  const a = await prisma.agency.findFirst({ where: { id: intId(req.params.id), workspace: req.ws } });
+  if (!a) throw notFound('Agency not found');
+  if (!a.archivedAt) throw conflict('This agency is not archived');
+  const u = await prisma.agency.update({ where: { id: a.id }, data: { archivedAt: null, archivedById: null, archiveReason: null } });
+  await audit(req, 'AGENCY_RESTORED', 'agencyRecords', a.id, `Agency ${a.name} restored from the archive`);
+  res.json(u);
 });
 export default r;

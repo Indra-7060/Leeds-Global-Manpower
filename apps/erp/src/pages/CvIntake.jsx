@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Badge, Button, Card, CardBody, DataTable, ErrorBox, Input, Modal, PageHeader, Pager, Tabs, fmtDateTime, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { Badge, Button, Card, CardBody, DataTable, ErrorBox, Input, Modal, PageHeader, Pager, Select, Tabs, fmtDateTime, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { CountrySelect, Lookup, clean, orderLabel, searchOrders } from '../components/common';
 
@@ -12,7 +12,7 @@ export default function CvIntake() {
   const rows = useLoad(() => api.get(`/cv/intake?${qs}`), [qs]);
   const mailbox = useLoad(() => api.get('/cv/mailbox'), []);
   useRealtime(['cv:changed'], rows.reload);
-  const [busy, setBusy] = useState(''); const [open, setOpen] = useState(null); const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(''); const [open, setOpen] = useState(null); const [result, setResult] = useState(null); const [manual, setManual] = useState(false);
   const send = async (kind, files) => {
     if (!files?.length) return;
     const fd = new FormData(); for (const f of files) fd.append('files', f);
@@ -22,14 +22,19 @@ export default function CvIntake() {
   const sync = async () => { setBusy('sync'); try { setResult(await api.post('/cv/mailbox/sync')); rows.reload(); } catch (e) { toast.error(e); } finally { setBusy(''); } };
   return (
     <>
-      <PageHeader title="CV intake" subtitle="Step 4 · Upload e-mails or CV files. Name, passport, phone and trade are extracted for you to check." />
-      <div className="mb-4 grid gap-3 md:grid-cols-3">
+      <PageHeader title="CV intake" subtitle="Step 4 · Upload e-mails or CV files, or enter a CV by hand. Name, passport, phone and trade are extracted for you to check." actions={<Button onClick={() => setManual(true)}>+ Enter CV manually</Button>} />
+      <div className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <UploadCard title="E-mails with CVs" hint=".eml or .mbox exported from Outlook, Gmail, Thunderbird…" accept=".eml,.mbox,.mbx" busy={busy === 'email'} onFiles={(f) => send('email', f)} />
         <UploadCard title="CV files" hint="PDF, Word or images – up to 10 at a time" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" busy={busy === 'files'} onFiles={(f) => send('files', f)} />
         <Card><CardBody>
           <div className="font-bold">Mailbox</div>
           {mailbox.data?.configured ? <><p className="mb-3 text-sm text-muted">{mailbox.data.host} · {mailbox.data.mailbox}</p><Button loading={busy === 'sync'} onClick={sync}>Check mailbox now</Button></>
             : <p className="text-sm text-muted">Not connected. An administrator can set the IMAP_* values in the server's .env to read CVs straight from the recruitment mailbox.</p>}
+        </CardBody></Card>
+        <Card><CardBody>
+          <div className="font-bold">No file?</div>
+          <p className="mb-3 text-sm text-muted">Walk-in, WhatsApp or paper CV – type the details in.</p>
+          <Button variant="secondary" onClick={() => setManual(true)}>Enter CV manually</Button>
         </CardBody></Card>
       </div>
       {result && <div className="mb-4 rounded-2xl border border-ok/30 bg-ok-l p-3 text-sm">{result.messages !== undefined && `${result.messages} message(s) read · `}<b>{result.created} CV(s) added</b>{result.duplicates ? ` · ${result.duplicates} duplicate(s) skipped` : ''}{result.errors?.length ? <ul className="mt-1 text-bad">{result.errors.map((e) => <li key={e}>{e}</li>)}</ul> : null}</div>}
@@ -45,6 +50,7 @@ export default function CvIntake() {
         { key: 'status', label: 'Status', render: (i) => i.candidates?.[0] ? <Link onClick={(e) => e.stopPropagation()} to={`/candidates/${i.candidates[0].id}`}><Badge tone="green">{i.candidates[0].code}</Badge></Link> : <Badge tone={i.status === 'Needs review' ? 'amber' : 'gray'}>{i.status}</Badge> },
       ]} />
       <Pager page={rows.data?.page} pages={rows.data?.pages} total={rows.data?.total} onPage={(page) => setQ({ ...q, page })} />
+      {manual && <ManualCv onClose={() => setManual(false)} onSaved={(it) => { setManual(false); toast(`CV for ${it.fullName} added – choose an order to create the candidate`); setQ({ ...q, status: 'Reviewed', q: '', page: 1 }); setOpen(it); }} />}
       {open && <ReviewCv item={open} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); rows.reload(); }} />}
     </>
   );
@@ -61,7 +67,7 @@ function UploadCard({ title, hint, accept, busy, onFiles }) {
 function ReviewCv({ item, onClose, onSaved }) {
   const toast = useToast();
   const [v, setV] = useState({ fullName: item.fullName || '', passportNo: item.passportNo || '', nationality: item.nationality || '', position: item.position || '', experience: item.experience || '', extractedEmail: item.extractedEmail || '', extractedPhone: item.extractedPhone || '', agency: item.agency || '' });
-  const [order, setOrder] = useState(null); const [country, setCountry] = useState(''); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const [order, setOrder] = useState(null); const [country, setCountry] = useState(item.country || ''); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const done = item.status === 'Candidate created';
   const saveOnly = async (status) => { try { await api.put(`/cv/intake/${item.id}`, clean({ ...v, status })); toast(status === 'Ignored' ? 'CV ignored' : 'Saved'); onSaved(); } catch (e) { setErr(e); } };
@@ -94,6 +100,34 @@ function ReviewCv({ item, onClose, onSaved }) {
         </div></div>}
         <ErrorBox error={err} />
       </div>
+    </Modal>
+  );
+}
+const SOURCES = ['Walk-in', 'WhatsApp', 'Phone', 'Agency', 'Referral', 'Paper CV', 'Other'];
+/** Manual CV entry – no file needed. The CV is saved as reviewed; the review screen then opens to create the candidate for an order. */
+function ManualCv({ onClose, onSaved }) {
+  const [v, setV] = useState({ fullName: '', passportNo: '', nationality: '', position: '', experience: '', extractedPhone: '', extractedEmail: '', agency: '', country: '', source: 'Walk-in', note: '' });
+  const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  const save = async () => { setBusy(true); setErr(null); try { onSaved(await api.post('/cv/intake/manual', clean(v))); } catch (e) { setErr(e); } finally { setBusy(false); } };
+  const f = err?.fields || {};
+  return (
+    <Modal wide open onClose={onClose} title="Enter CV manually" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!v.fullName.trim()} onClick={save}>Save CV</Button></>}>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Input label="Full name" required className="col-span-2" value={v.fullName} onChange={set('fullName')} error={f.fullName} />
+        <Input label="Passport" value={v.passportNo} onChange={set('passportNo')} error={f.passportNo} />
+        <Input label="Nationality" value={v.nationality} onChange={set('nationality')} />
+        <Input label="Trade / position" value={v.position} onChange={set('position')} />
+        <Input label="Experience" value={v.experience} onChange={set('experience')} />
+        <Input label="Phone" type="tel" value={v.extractedPhone} onChange={set('extractedPhone')} />
+        <Input label="E-mail" type="email" value={v.extractedEmail} onChange={set('extractedEmail')} error={f.extractedEmail} />
+        <Input label="Agency" value={v.agency} onChange={set('agency')} />
+        <CountrySelect label="Source country" value={v.country} onChange={set('country')} />
+        <Select label="Received via" options={SOURCES} value={v.source} onChange={set('source')} />
+        <Input label="Note" className="col-span-2 md:col-span-1" value={v.note} onChange={set('note')} maxLength={190} />
+      </div>
+      <p className="mt-3 text-xs text-muted">A duplicate passport (already a candidate or already in the intake) is refused.</p>
+      <div className="mt-3"><ErrorBox error={err} /></div>
     </Modal>
   );
 }

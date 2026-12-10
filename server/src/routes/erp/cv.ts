@@ -66,6 +66,29 @@ r.post('/intake/files', upload.array('files', 10), async (req, res) => {
   emitApp('ERP', 'cv:changed', {});
   res.status(201).json(created);
 });
+/** Manual CV entry – for CVs received on paper, WhatsApp, walk-in etc. No file is required (a file can still be uploaded separately). */
+const manualBody = z.object({
+  fullName: reqStr(160), passportNo: optStr(30), nationality: optStr(80), position: optStr(120), experience: optStr(160), extractedPhone: optStr(40), extractedEmail: optEmail(),
+  agency: optStr(190), country: optStr(60), source: z.enum(['Walk-in', 'WhatsApp', 'Phone', 'Agency', 'Referral', 'Paper CV', 'Other']).optional(), note: optStr(190),
+});
+r.post('/intake/manual', async (req, res) => {
+  const x = parse(manualBody, req.body);
+  const passport = (x.passportNo ?? '').toUpperCase().replace(/\s+/g, '');
+  if (passport) {
+    const cand = await prisma.candidate.findFirst({ where: { workspace: req.ws, passport }, select: { id: true, code: true, name: true } });
+    if (cand) throw conflict(`Passport ${passport} already belongs to candidate ${cand.code} ${cand.name}`, { passportNo: `Candidate ${cand.code}`, candidateId: cand.id });
+    const cv = await prisma.cvIntakeItem.findFirst({ where: { workspace: req.ws, passportNo: passport, status: { not: 'Ignored' } }, select: { id: true, fullName: true } });
+    if (cv) throw conflict(`A CV with passport ${passport} is already in the intake (${cv.fullName || 'no name'})`, { passportNo: 'Already in CV intake', intakeId: cv.id });
+  }
+  const it = await prisma.cvIntakeItem.create({ data: {
+    workspace: req.ws, filename: 'Manual entry (no file)', type: 'manual', source: `Manual – ${x.source ?? 'Other'}`.slice(0, 30), status: 'Reviewed', reviewedAt: new Date(), importedById: req.user.id,
+    fullName: x.fullName, passportNo: passport, nationality: x.nationality ?? '', position: x.position ?? '', experience: x.experience ?? '', extractedPhone: x.extractedPhone ?? '', extractedEmail: x.extractedEmail ?? '',
+    agency: x.agency ?? '', country: x.country ?? '', note: x.note ?? '',
+  }, include: { documents: { select: { fileId: true } }, candidates: { select: { id: true, code: true } } } });
+  await audit(req, 'CV_MANUAL_ENTRY', 'cv_inbox', it.id, `CV entered manually: ${it.fullName}${passport ? ` (${passport})` : ''}`);
+  emitApp('ERP', 'cv:changed', {});
+  res.status(201).json(it);
+});
 r.put('/intake/:id', async (req, res) => {
   const it = await prisma.cvIntakeItem.findFirst({ where: { id: intId(req.params.id), workspace: req.ws } });
   if (!it) throw notFound('CV not found');

@@ -51,3 +51,41 @@ Connect with `auth: { token: accessToken }`. Events: `visit:changed`, `attendanc
 ## Command-line tools (`server/`)
 * `npm run seed:crm` — creates the ten executive slots (1–5 active, 6–10 inactive placeholders); never changes existing users.
 * `npm run import:legacy -- …` — legacy browser-data import (dry run unless `--apply`), see `MIGRATION_REPORT.md`.
+
+---
+
+## Priority 1 manual functionality (added 2026-12-10, migration `20261212000000_manual_archive_cancel`)
+
+All endpoints validate with Zod, check workspace, write `activity_log` (audit) and emit realtime events. Money rows are never deleted; companies/agencies are archived, never deleted.
+
+### Recruitment ERP (`/api/erp`)
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/finance/meta` | erp.finance | now also returns `receiptCategories` (Client visa charge, Refund, Other – existing categories only) |
+| GET | `/finance/receipts?month=YYYY-MM` | erp.finance | payments received from clients (Incoming labour rows), cancelled rows included and flagged |
+| POST | `/finance/receipts` | erp.finance | record a receipt: date, amount > 0, account, category, `clientId` and/or `orderId` (order must belong to the company) or `party` |
+| PUT | `/finance/receipts/:id` | erp.finance | edit; refused (409) when cancelled or allocated; before → after written to history |
+| POST | `/finance/receipts/:id/cancel` | erp.admin | `{ reason }` required; status CANCELLED + cancelledAt/By/Reason; excluded from all totals |
+| PUT | `/finance/expenses/:id` | erp.finance | edit an expense (same rules) |
+| POST | `/finance/expenses/:id/cancel` | erp.admin | cancel an expense with reason |
+| GET | `/finance/entries/:id/history` | erp.finance | created / edited / cancelled history of one ledger row |
+| POST | `/companies/:id/archive` · `/restore` | erp.admin | `{ reason }`; refused while open orders, leads awaiting transfer, visits in progress, open follow-ups or unpaid agency orders exist (`details.blockers`) |
+| GET | `/companies?archived=1` | erp.access | archived companies only (default lists and `/lookup` exclude archived) |
+| POST | `/companies/:id/contacts` | erp.access | add contact (first contact becomes primary) |
+| PUT | `/companies/:id/contacts/:contactId` | erp.access | edit contact / make primary |
+| DELETE | `/companies/:id/contacts/:contactId` | erp.admin | remove contact |
+| GET | `/agencies?archived=1`, `/agencies/:id` | erp.access | archived list / agency detail |
+| POST | `/agencies/:id/archive` · `/restore` | erp.admin | `{ reason }`; refused while open orders or unpaid agency orders use the agency |
+| POST | `/cv/intake/manual` | erp.access | manual CV without a file: fullName required; duplicate passport (candidate or intake) → 409; saved as *Reviewed* |
+
+Archived companies/agencies cannot receive new orders, agency orders, leads, visits or follow-ups (409).
+
+### Marketing CRM (`/api/crm`)
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| POST | `/companies/:id/archive` · `/restore` | crm.admin | same rules as the ERP |
+| GET | `/companies?archived=1` | crm.access | archived companies only |
+| POST | `/attendance` | crm.admin | add a day: active marketing user, not in the future, one row per person per day (409 → correct instead), check-out after check-in, optional `reason` |
+| PUT | `/attendance/:id` | crm.admin | correction; optional `reason`; before → after in history |
+| DELETE | `/attendance/:id` | crm.admin | body `{ reason }` required; full deleted row kept in the history |
+| GET | `/attendance/history?id=&from=&to=` | crm.admin | added / corrected / deleted history |

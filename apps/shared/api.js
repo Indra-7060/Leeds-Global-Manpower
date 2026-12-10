@@ -46,7 +46,7 @@ export function createApi(app, base = import.meta.env.VITE_API_URL || '') {
     get: (p) => api.request('GET', p),
     post: (p, b = {}) => api.request('POST', p, b),
     put: (p, b = {}) => api.request('PUT', p, b),
-    del: (p) => api.request('DELETE', p),
+    del: (p, b) => api.request('DELETE', p, b), // optional body (e.g. a reason for an audited delete)
     upload: (p, form) => api.request('POST', p, form),
     /** Authenticated download (CSV exports, files) → saves via a temporary link. */
     async download(p, fallbackName = 'download') {

@@ -22,5 +22,5 @@ export async function login(appName: 'crm' | 'erp', identifier: string, password
     for (const [k, v] of Object.entries(headers)) r = r.set(k, v);
     return body === undefined ? r : r.send(body);
   };
-  return { agent, token, user: res.body.user, get: (u: string, h?: any) => call('get', u, undefined, h), post: (u: string, b?: any, h?: any) => call('post', u, b ?? {}, h), put: (u: string, b?: any) => call('put', u, b ?? {}), del: (u: string) => call('delete', u) };
+  return { agent, token, user: res.body.user, get: (u: string, h?: any) => call('get', u, undefined, h), post: (u: string, b?: any, h?: any) => call('post', u, b ?? {}, h), put: (u: string, b?: any) => call('put', u, b ?? {}), del: (u: string, b?: any) => call('delete', u, b) };
 }
