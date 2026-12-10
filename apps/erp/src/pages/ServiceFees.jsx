@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Button, Card, CardBody, Checkbox, DataTable, ErrorBox, Input, PageHeader, Pager, Select, Stat, Tabs, fmtDate, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { Button, Card, CardBody, Checkbox, DataTable, Empty, ErrorBox, Input, PageHeader, Pager, Select, Stat, Tabs, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { CancelInvoiceDialog, InvoiceActions, InvoiceForm, InvoiceState, ReceiptForm, TermForm, TermStatus, sfMoney, useServiceMeta } from '../components/ServiceFeeForms';
 
@@ -10,6 +10,12 @@ const stop = (f) => (e) => { e.stopPropagation(); f(); };
 
 /** Blue-Collar Service Charges (Next.js /service-fees): agreements, invoices and receipts. Management only (erp.finance). */
 export default function ServiceFees() {
+  const { can } = useAuth();
+  if (!can('erp.finance')) return <><PageHeader title="Blue-Collar Service Charges" /><Card><Empty title="Finance only">Service-charge agreements, invoices and receipts are visible to the Managing Director, Admin Manager and recruitment administrators only.</Empty></Card></>;
+  return <ServiceFeesPage />;
+}
+
+function ServiceFeesPage() {
   const [sp, setSp] = useSearchParams();
   const tab = ['agreements', 'invoices', 'receipts'].includes(sp.get('tab')) ? sp.get('tab') : 'agreements';
   const summary = useLoad(() => api.get('/service-fees/summary'), []);
