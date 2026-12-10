@@ -104,7 +104,8 @@ r.get('/vacancies', async (req, res) => {
     return sendCsv(res, `corporate-vacancies-${localDate()}.csv`, [['Vacancy', 'Company', 'Job title', 'Category', 'Positions', 'Source', 'Status', 'Candidates', 'Joined'], ...all.map((v) => [v.code, v.client.name, v.title, v.category, v.quantity, v.source, v.status, v.candidates, v.joined])]);
   }
   const p = paging(req.query);
-  const [items, total] = await Promise.all([prisma.corporateVacancy.findMany({ where, include, orderBy: { createdAt: 'desc' }, skip: p.skip, take: p.take }), prisma.corporateVacancy.count({ where })]);
+  const vSort: Record<string, any> = { oldest: { createdAt: 'asc' }, code: { code: 'asc' }, company: [{ client: { name: 'asc' } }, { code: 'asc' }] };
+  const [items, total] = await Promise.all([prisma.corporateVacancy.findMany({ where, include, orderBy: vSort[String(req.query.sort)] ?? { createdAt: 'desc' }, skip: p.skip, take: p.take }), prisma.corporateVacancy.count({ where })]);
   res.json(paged(items.map(shape), total, p));
 });
 r.get('/vacancies/lookup', async (req, res) => {
@@ -216,6 +217,15 @@ const placementBody = z.object({
 });
 const PL_KEYS = ['vacancyId', 'candidateName', 'source', 'country', 'stage', 'offerDate', 'joiningDate', 'notes'] as const;
 /** Next.js savePlacement: stage "Joined" ⇔ confirmed joining date (same wording). */
+/** Receipts need a confirmed joining (Next.js savePlacementPayment): once money was received, the joining date stays. Locks the fee row. */
+async function keepJoiningWhenPaid(tx: any, placementId: number, hadJoining: boolean, joining: string | null | undefined) {
+  if (!hadJoining || joining) return;
+  const fee = await tx.placementFee.findUnique({ where: { placementId }, select: { id: true } });
+  if (!fee) return;
+  await lockFee(tx, fee.id);
+  const received = paidOf(await tx.receivablePayment.findMany({ where: { placementFeeId: fee.id }, select: { direction: true, amount: true } }));
+  if (received > 0) throw conflict(`QAR ${received} has already been received on this placement's fee, so its confirmed joining date cannot be removed.`);
+}
 function joiningRule(stage: string, joiningDate: string | null | undefined) {
   if (stage === 'Joined' && !joiningDate) throw fields('Stage “Joined” needs the confirmed joining date.', { joiningDate: 'Stage “Joined” needs the confirmed joining date.' });
   if (joiningDate && stage !== 'Joined') throw fields('A confirmed joining date means the stage must be “Joined”.', { stage: 'A confirmed joining date means the stage must be “Joined”.' });
@@ -251,7 +261,8 @@ r.get('/placements', async (req, res) => {
       ...all.map((p) => [p.code, p.vacancy.client.name, `${p.vacancy.code} ${p.vacancy.title}`, p.candidateName, p.source, p.country, p.stage, iso(p.offerDate), iso(p.joiningDate)])]);
   }
   const p = paging(req.query);
-  const [items, total] = await Promise.all([prisma.corporatePlacement.findMany({ where, include, orderBy: { createdAt: 'desc' }, skip: p.skip, take: p.take }), prisma.corporatePlacement.count({ where })]);
+  const pSort: Record<string, any> = { oldest: { createdAt: 'asc' }, code: { code: 'asc' }, candidate: { candidateName: 'asc' }, joining: [{ joiningDate: 'desc' }, { code: 'asc' }] };
+  const [items, total] = await Promise.all([prisma.corporatePlacement.findMany({ where, include, orderBy: pSort[String(req.query.sort)] ?? { createdAt: 'desc' }, skip: p.skip, take: p.take }), prisma.corporatePlacement.count({ where })]);
   res.json(paged(items.map(shape), total, p));
 });
 r.post('/placements', async (req, res) => {
@@ -287,6 +298,7 @@ r.put('/placements/:id', async (req, res) => {
   joiningRule(x.stage, x.joiningDate);
   const vac = await vacancyFor(req, x.vacancyId, x.vacancyId !== p.vacancyId);
   const u = await prisma.$transaction(async (tx) => {
+    await keepJoiningWhenPaid(tx, p.id, !!p.joiningDate, x.joiningDate);
     const row = await tx.corporatePlacement.update({ where: { id: p.id }, data: { vacancyId: vac.id, ...placementData(x), updatedAt: new Date() } });
     await audit(req, 'PLACEMENT_UPDATED', 'placements', p.id, `Placement ${p.code} updated (${x.stage})${vac.id !== p.vacancyId ? ` – moved ${p.vacancy.code} → ${vac.code}` : ''}`, { code: p.code, client: vac.client.name, tx });
     return row;
@@ -304,6 +316,7 @@ r.put('/placements/:id/stage', async (req, res) => {
   const offer = 'offerDate' in body ? x.offerDate ?? null : iso(p.offerDate) || null;
   joiningRule(x.stage, joining);
   const u = await prisma.$transaction(async (tx) => {
+    await keepJoiningWhenPaid(tx, p.id, !!p.joiningDate, joining);
     const row = await tx.corporatePlacement.update({ where: { id: p.id }, data: { stage: x.stage, joiningDate: dateOnly(joining), offerDate: dateOnly(offer), updatedAt: new Date() } });
     const jd = joining && joining !== iso(p.joiningDate) ? `, confirmed joining ${joining}` : !joining && p.joiningDate ? ', confirmed joining date cleared' : '';
     await audit(req, 'PLACEMENT_STAGE', 'placements', p.id, `Placement ${p.code} stage ${p.stage} → ${x.stage}${jd}`, { code: p.code, client: p.vacancy.client.name, tx });
@@ -388,6 +401,11 @@ r.put('/placements/:id/fee', requirePerm('erp.finance'), async (req, res) => {
   const data = { basicSalary: x.basicSalary, basis: x.basis, feeAmount, dueMonths: Number(x.dueMonths), invoiceNo: x.invoiceNo ?? '', invoiceDate: dateOnly(x.invoiceDate), creditNote: credit, creditReason: x.creditReason ?? '', note: x.note ?? '' };
   const fee = await prisma.$transaction(async (tx) => {
     const before = await tx.placementFee.findUnique({ where: { placementId: p.id } });
+    if (before) { // lock: a receipt being added at the same moment waits; the fee never ends below what was already received
+      await lockFee(tx, before.id);
+      const received = paidOf(await tx.receivablePayment.findMany({ where: { placementFeeId: before.id }, select: { direction: true, amount: true } }));
+      if (V.round2(feeAmount - credit) < received - 0.001) throw fields(`QAR ${received} has already been received on this fee. The fee less the credit note cannot be lower than that.`, { basicSalary: `Already received: QAR ${received}.` });
+    }
     const row = await tx.placementFee.upsert({ where: { placementId: p.id }, create: { ...data, workspace: req.ws, placementId: p.id }, update: data });
     await audit(req, 'PLACEMENT_FEE_SET', 'placements', p.id, `Placement fee for ${p.code}: QAR ${feeAmount} (${C.v8.feeBasis[x.basis]}), due ${x.dueMonths} month(s) after confirmed joining${before ? ` (was QAR ${n(before.feeAmount)})` : ''}`, { code: p.code, client: p.vacancy.client.name, tx });
     return row;

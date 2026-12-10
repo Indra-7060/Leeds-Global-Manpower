@@ -29,7 +29,7 @@ r.get('/', async (req, res) => {
 });
 r.get('/lookup', async (req, res) => {
   const q = String(req.query.q || '').slice(0, 100);
-  res.json(await prisma.client.findMany({ where: { workspace: req.ws, segment: { not: 'Corporate' }, archivedAt: null, ...(q ? { name: { contains: q } } : {}) }, select: { id: true, name: true, isRecruitmentClient: true }, orderBy: { name: 'asc' }, take: 30 }));
+  res.json(await prisma.client.findMany({ where: { workspace: req.ws, ...(req.query.segment === 'all' ? {} : { segment: { not: 'Corporate' } }), archivedAt: null, /* segment=all: every division (warranty cases) */ ...(q ? { name: { contains: q } } : {}) }, select: { id: true, name: true, isRecruitmentClient: true }, orderBy: { name: 'asc' }, take: 30 }));
 });
 r.post('/', async (req, res) => {
   const x = parse(body, req.body);

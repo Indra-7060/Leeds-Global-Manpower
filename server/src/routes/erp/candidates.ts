@@ -108,12 +108,15 @@ r.delete('/:id', async (req, res) => {
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM candidates WHERE id = ${c.id} FOR UPDATE`;
     // Records that would be lost (cascade) or silently unlinked (set null) by a hard delete must be handled first.
-    const n = await tx.candidate.findUnique({ where: { id: c.id }, select: { travel: { select: { id: true } }, _count: { select: {
+    const n = await tx.candidate.findUnique({ where: { id: c.id }, select: { cvIntakeId: true, travel: { select: { id: true } }, _count: { select: {
       documents: true, allocationsV8: true, warranties: true, submissionItems: true, interviewEntries: true } } } });
     const linked = [
       n?._count.documents && `${n._count.documents} document version(s)`, n?._count.allocationsV8 && `${n._count.allocationsV8} finance allocation(s)`,
       n?._count.warranties && `${n._count.warranties} warranty case(s)`, n?._count.submissionItems && `${n._count.submissionItems} CV submission(s)`,
       n?._count.interviewEntries && `${n._count.interviewEntries} interview entr(y/ies)`, n?.travel && 'a travel record',
+      // plain-id links the database does not guard: warranty replacements and the CV-intake item it was created from
+      (await tx.warrantyCase.count({ where: { replacementCandidateId: c.id } })) && 'a warranty case that names it as the replacement',
+      n?.cvIntakeId && 'a CV-intake record it was created from',
     ].filter(Boolean);
     if (linked.length) throw conflict(`Candidate ${c.code} cannot be deleted while it has ${linked.join(', ')}. Remove or move those first.`);
     await tx.candidate.delete({ where: { id: c.id } }); // stage history and process rows cascade

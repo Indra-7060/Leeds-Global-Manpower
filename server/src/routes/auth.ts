@@ -46,8 +46,12 @@ export function authRouter(app: App) {
     const user = await prisma.user.findFirst({ where: { OR: [{ email: id }, { username: id }] } });
     const fail = () => unauthorized('Incorrect username/e-mail or password');
     if (!user) { await burnTime(x.password); throw fail(); }
-    if (user.lockedUntil && user.lockedUntil > new Date()) throw unauthorized(`Account temporarily locked after failed attempts. Try again after ${user.lockedUntil.toISOString().slice(11, 16)} UTC.`);
     const ok = await verifyPassword(user.passwordHash, x.password);
+    // Locked: a wrong password gets the SAME answer as an unknown account (no account enumeration); only the right password learns about the lock.
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      if (!ok) throw fail();
+      throw unauthorized(`Account temporarily locked after failed attempts. Try again after ${user.lockedUntil.toISOString().slice(11, 16)} UTC.`);
+    }
     if (!ok) {
       const n = user.failedLogins + 1;
       await prisma.user.update({ where: { id: user.id }, data: { failedLogins: n >= MAX_FAILED ? 0 : n, lockedUntil: n >= MAX_FAILED ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null } });
@@ -79,8 +83,11 @@ export function authRouter(app: App) {
       res.clearCookie(cookieName, { path: cookiePath });
       throw unauthorized('Session expired');
     }
+    // Claim the old token first (conditional update): of two simultaneous refreshes only one rotates it.
+    const claimed = await prisma.refreshSession.updateMany({ where: { id: s.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (!claimed.count) return res.json({ accessToken: signAccessToken(s.user, app), user: publicUser(s.user) });
     const { session, accessToken } = await issue(req, res, s.user, s.family);
-    await prisma.refreshSession.update({ where: { id: s.id }, data: { revokedAt: new Date(), replacedBy: session.id } });
+    await prisma.refreshSession.update({ where: { id: s.id }, data: { replacedBy: session.id } });
     res.json({ accessToken, user: publicUser(s.user) });
   });
 

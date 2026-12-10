@@ -32,7 +32,7 @@ export default function Visits() {
       <DataTable rows={rows.data?.items || []} onRowClick={(v) => nav(`/visits/${v.id}`)} empty="No visits found" columns={[
         { key: 'client', label: 'Company', render: (v) => v.client.name },
         { key: 'date', label: 'Date', render: (v) => fmtDate(v.date) },
-        ...(admin ? [{ key: 'user', label: 'Executive', render: (v) => v.user?.name }] : []),
+        ...(admin ? [{ key: 'user', label: 'Executive', render: (v) => v.user?.name || (v.salesperson ? `${v.salesperson} (main website)` : '—') }] : []),
         { key: 'time', label: 'Time', render: (v) => `${fmtTime(v.checkInAt)} – ${v.checkOutAt ? fmtTime(v.checkOutAt) : '…'}` },
         { key: 'dur', label: 'Duration', hideMobile: true, render: (v) => duration(minutesBetween(v.checkInAt, v.checkOutAt)) },
         { key: 'status', label: 'Status', render: (v) => v.status === 'COMPLETED' ? <OutcomeBadge outcome={v.outcome} /> : <VisitStatus status={v.status} /> },

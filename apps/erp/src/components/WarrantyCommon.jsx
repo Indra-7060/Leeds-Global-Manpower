@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Badge, Button, ErrorBox, Input, Modal, Select, Textarea, cx, useLoad } from '@lgm/shared';
 import { api } from '../api';
-import { Lookup, searchCompanies } from './common';
+import { Lookup, searchAllCompanies } from './common';
 
 let metaCache = null;
 /** Lists and wording from the server (Next.js C.warrantyStatuses, C.warrantyMonths, C.warrantyAlertDays, claim types …). */
@@ -77,7 +77,7 @@ export function WarrantyForm({ record, initial = {}, onClose, onSaved }) {
           </div>
           {mode === 'company'
             ? <div className="grid gap-3 md:grid-cols-2">
-                <Lookup label="Company" required value={company} onChange={(c) => { setCompany(c); setV((s) => ({ ...s, orderId: '' })); }} search={searchCompanies} error={f.clientId} />
+                <Lookup label="Company" required value={company} onChange={(c) => { setCompany(c); setV((s) => ({ ...s, orderId: '' })); }} search={searchAllCompanies} error={f.clientId} />
                 <Select label="Linked order (optional)" placeholder="—" options={(orders.data || []).map((o) => [o.id, `${o.code} · ${o.qty} × ${o.trade}`])} value={v.orderId} onChange={set('orderId')} error={f.orderId}
                   hint={company ? 'Only orders of this company are listed.' : 'Choose the company first.'} disabled={!company} />
               </div>

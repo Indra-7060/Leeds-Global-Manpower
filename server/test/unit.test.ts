@@ -53,6 +53,8 @@ describe('V4 nine-step tracker', () => {
 describe('CSV / extraction helpers', () => {
   it('neutralises spreadsheet formulas', () => {
     expect(toCsv([['=1+1', '+x', '-y', '@z', 'ok "q"']])).toBe('﻿"\'=1+1","\'+x","\'-y","\'@z","ok ""q"""');
+    // numbers stay numbers (no quote prefix); the same text is still guarded
+    expect(toCsv([[-250.5, 0, '-250.5']])).toBe('﻿"-250.5","0","\'-250.5"');
   });
   it('guesses CV fields', () => {
     const g = guessFields('Name: Ram Bahadur Thapa\nNationality: Nepali\nPassport No: PA1234567\nPhone +977 9800000000\nram@example.com\nPosition: Cleaner\n5 years experience in hotels', 'cv.pdf');

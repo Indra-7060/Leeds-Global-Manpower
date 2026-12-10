@@ -325,7 +325,9 @@ describe('sponsor documents (versioned, ERP-only)', () => {
     const docs = d.documents.filter((x: any) => x.category === 'DOMESTIC_CONTRACT');
     expect(docs.map((x: any) => [x.version, x.isCurrent])).toEqual([[2, true], [1, false]]);
     expect(docs[0].file.originalName).toBe('contract-v2.pdf'); expect(docs[1].uploadedBy).toBe(team.user.name);
-    expect((await openFile(team, 'erp', v1.body.fileId)).status).toBe(200);
+    // M9: signed contracts follow the Contracts permission (erp.contracts.view – MD / Admin Manager)
+    expect((await openFile(team, 'erp', v1.body.fileId)).status).toBe(403);
+    expect((await openFile(md, 'erp', v1.body.fileId)).status).toBe(200);
     expect((await openFile(crm, 'crm', v2.body.fileId)).status).toBe(403);
     const h = (await team.get(`/domestic/${c.id}/history`)).body;
     expect(h.filter((l: any) => l.action === 'DOCUMENT_UPLOADED').map((l: any) => l.text)).toEqual(expect.arrayContaining(['Domestic contract v2 uploaded for ' + c.code, 'Domestic contract v1 uploaded for ' + c.code]));

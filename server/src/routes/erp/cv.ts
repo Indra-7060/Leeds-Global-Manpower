@@ -14,6 +14,7 @@ import { uploadDocumentVersion, copyIntakeDocuments } from '../../services/docum
 import { nextCode } from '../../services/numbering';
 import { audit } from '../../services/audit';
 import { emitApp } from '../../services/sockets';
+import { logUnexpected } from '../../lib/errorHandler';
 
 /** Step 4 — CV intake (existing cv_intake_items table) with e-mail extraction, and CV submissions to clients. */
 const r = Router();
@@ -35,7 +36,11 @@ r.get('/intake', async (req, res) => {
 });
 r.get('/mailbox', async (_req, res) => res.json(await mailboxStatus()));
 r.post('/mailbox/sync', async (req, res) => {
-  const out = await syncMailbox(req.ws, req.user.id).catch((e) => { throw badRequest(e.message); });
+  const out = await syncMailbox(req.ws, req.user.id).catch((e) => {
+    if (e?.status === 400) throw badRequest(e.message); // our own "not configured" message
+    logUnexpected(e, req, 'IMAP sync'); // server details (host, login errors) go to the server log only
+    throw badRequest('The mailbox could not be read. Please try again later or ask the administrator to check the mailbox settings.');
+  });
   await audit(req, 'CV_MAILBOX_SYNC', 'cv_inbox', null, `Mailbox sync: ${out.created} CV(s) from ${out.messages} message(s)`);
   emitApp('ERP', 'cv:changed', {});
   res.json(out);
@@ -210,6 +215,8 @@ r.put('/submissions/:id/items/:itemId', async (req, res) => {
       await tx.candidateStage.create({ data: { candidateId: it.candidateId, stage: 'Rejected', byRole: req.user.role.slice(0, 20), userId: req.user.id, detail: `Rejected by client at CV stage (${s.code})` } });
     }
   });
+  if (x.decision !== it.decision)
+    await audit(req, 'CV_CLIENT_DECISION', 'candidates', it.candidateId, `Client decision on ${it.candidate.code}'s CV (${s.code}): ${it.decision} → ${x.decision}${x.note ? ` – ${x.note}` : ''}`, { code: it.candidate.code });
   emitApp('ERP', 'candidate:changed', { id: it.candidateId });
   res.json({ ok: true });
 });

@@ -1,5 +1,6 @@
 import type { App } from '../lib/roles';
 import { isCrmAdmin } from '../lib/auth';
+import { can } from '../lib/roles';
 
 /**
  * Record-level rules for opening a stored file. A file is only ever opened through a document that links it to a record,
@@ -19,6 +20,8 @@ export type FileDoc = {
   visit?: { userId: number | null } | null;
 };
 type User = { id: number; role: string };
+/** Document categories that hold a signed client contract. */
+export const CONTRACT_CATEGORIES = ['DOMESTIC_CONTRACT', 'CORPORATE_CONTRACT'];
 
 const isVisitCard = (d: FileDoc) => d.visitId != null || d.category === 'VISITING_CARD';
 /** Recruitment-ERP records: candidates, CV intake, orders and the V4 modules (domestic cases, placements, demand letters, warranty cases). */
@@ -31,7 +34,13 @@ export const isCrmDocument = (d: FileDoc) => !isRecruitment(d) && (d.visitId != 
 export function fileRefusal(app: App, user: User, file: { uploadedById: number | null; documents: FileDoc[] }): string | null {
   const docs = file.documents;
   if (!docs.length) return 'This file is not attached to any record';
-  if (app === 'ERP') return docs.some(isErpDocument) ? null : 'This file belongs to the Marketing CRM';
+  if (app === 'ERP') {
+    const erp = docs.filter(isErpDocument);
+    if (!erp.length) return 'This file belongs to the Marketing CRM';
+    // Signed contracts (domestic / corporate) follow the Contracts module rule: erp.contracts.view (MD + Admin Manager).
+    if (erp.every((d) => CONTRACT_CATEGORIES.includes(d.category)) && !can(user.role as any, 'erp.contracts.view')) return 'Only users with access to Contracts can open signed contracts';
+    return null;
+  }
   if (docs.some((d) => d.candidateId != null)) return 'Candidate documents are only available in the Recruitment ERP';
   const crm = docs.filter(isCrmDocument);
   if (!crm.length) return 'This file is only available in the Recruitment ERP';

@@ -56,12 +56,12 @@ export function usersRouter(app: App) {
     if (x.role && !manageable(req.user.role).includes(x.role)) throw forbidden('You cannot assign this role');
     if (id === req.user.id && x.active === false) throw badRequest('You cannot deactivate yourself');
     const filling = cur.placeholder && x.placeholder === false; // a reserved executive slot is being given to a real person
-    const data: any = defined({ name: x.name, email: x.email?.toLowerCase(), username: x.username === undefined ? undefined : x.username?.toLowerCase() || null, role: x.role, phone: x.phone, territory: x.territory, notes: x.notes, executiveNo: x.executiveNo, active: x.active ?? (filling ? true : undefined), placeholder: x.placeholder });
+    const data: any = defined({ name: x.name, email: x.email?.toLowerCase(), username: x.username === undefined ? undefined : x.username?.toLowerCase() || null, role: x.role, phone: x.phone, territory: x.territory, notes: x.notes, executiveNo: x.executiveNo, active: filling ? true : x.active /* a slot given to a real person is always switched on */, placeholder: x.placeholder });
     let temporaryPassword: string | undefined;
     if (x.password) { assertStrong(x.password); data.passwordHash = await hashPassword(x.password, x.role ?? cur.role); data.mustChangePassword = true; }
     else if (filling || (x.role && x.role !== cur.role)) { temporaryPassword = `${randomToken().slice(0, 14)}A9`; data.passwordHash = await hashPassword(temporaryPassword, x.role ?? cur.role); data.mustChangePassword = true; }
     const u = await prisma.user.update({ where: { id }, data, select });
-    if (x.active === false || x.role || data.passwordHash) await prisma.refreshSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (x.active === false || (x.role && x.role !== cur.role) || data.passwordHash) await prisma.refreshSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
     await audit(req, 'USER_UPDATED', 'users', id, `User ${u.name} updated`);
     res.json({ user: u, temporaryPassword });
   });
@@ -73,7 +73,10 @@ export function usersRouter(app: App) {
     if (!manageable(req.user.role).includes(u.role)) throw forbidden('You cannot reset this user');
     if (u.placeholder) throw conflict('This is a reserved slot – fill in the executive’s details first');
     const token = randomToken();
-    await prisma.passwordResetToken.create({ data: { userId: id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + 86400_000), createdById: req.user.id } });
+    await prisma.$transaction([ // only the newest reset token works: earlier unused ones are retired
+      prisma.passwordResetToken.updateMany({ where: { userId: id, usedAt: null }, data: { usedAt: new Date() } }),
+      prisma.passwordResetToken.create({ data: { userId: id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + 86400_000), createdById: req.user.id } }),
+    ]);
     await audit(req, 'PASSWORD_RESET_ISSUED', 'users', id, `Password reset issued for ${u.name}`);
     res.json({ token, expiresInHours: 24 });
   });

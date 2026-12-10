@@ -16,6 +16,8 @@ export default function CompanyDetail() {
   if (!c.data) return <Loading />;
   const x = c.data;
   const canEdit = can('crm.admin') || x.assignedToId === user.id || x.createdById === user.id;
+  // Executives may open only their own visits and leads (the API refuses the others): show those rows as plain text.
+  const RowLink = ({ to, mine, className, children }) => (can('crm.admin') || mine ? <Link to={to} className={className}>{children}</Link> : <div className={className}>{children}</div>);
   const checkIn = async () => { try { const v = await api.post('/visits/check-in', { clientId: x.id }); toast(`Checked in at ${x.name}`); nav(`/visits/${v.id}`); } catch (e) { toast.error(e); if (e.details?.visitId) nav(`/visits/${e.details.visitId}`); } };
   return (
     <>
@@ -40,19 +42,19 @@ export default function CompanyDetail() {
       <div className="mt-5">
         <Tabs value={tab} onChange={setTab} tabs={[['visits', 'Visits', x.visits.length], ['followups', 'Follow-ups', x.followUps.length], ['leads', 'Leads', x.leads.length], ['docs', 'Visiting cards & files', x.documents.length]]} />
         <Card><CardBody>
-          {tab === 'visits' && (x.visits.length === 0 ? <p className="text-sm text-muted">No visits yet</p> : <ul className="divide-y divide-line">{x.visits.map((v) => <li key={v.id}><Link to={`/visits/${v.id}`} className="flex items-center justify-between gap-3 py-2.5"><span><b>{fmtDate(v.date)}</b> <span className="text-muted">· {v.user?.name || v.salesperson}</span>{v.personMet && <span className="text-muted"> · met {v.personMet}</span>}</span>{v.status === 'COMPLETED' ? <OutcomeBadge outcome={v.outcome} /> : <Badge tone={v.status === 'IN_PROGRESS' ? 'teal' : 'red'}>{v.status}</Badge>}</Link></li>)}</ul>)}
+          {tab === 'visits' && (x.visits.length === 0 ? <p className="text-sm text-muted">No visits yet</p> : <ul className="divide-y divide-line">{x.visits.map((v) => <li key={v.id}><RowLink to={`/visits/${v.id}`} mine={v.userId === user.id} className="flex items-center justify-between gap-3 py-2.5"><span><b>{fmtDate(v.date)}</b> <span className="text-muted">· {v.user?.name || v.salesperson}</span>{v.personMet && <span className="text-muted"> · met {v.personMet}</span>}</span>{v.status === 'COMPLETED' ? <OutcomeBadge outcome={v.outcome} /> : <Badge tone={v.status === 'IN_PROGRESS' ? 'teal' : 'red'}>{v.status}</Badge>}</RowLink></li>)}</ul>)}
           {tab === 'followups' && (x.followUps.length === 0 ? <p className="text-sm text-muted">No follow-ups</p> : <ul className="divide-y divide-line">{x.followUps.map((f) => <li key={f.id} className="flex items-center justify-between gap-3 py-2.5"><span><b>{fmtDateTime(f.dueAt)}</b> <span className="text-muted">· {f.assignedTo?.name}</span><div className="text-sm">{f.note}{f.outcome && <span className="text-muted"> → {f.outcome}</span>}</div></span><Badge tone={f.status === 'COMPLETED' ? 'green' : f.status === 'CANCELLED' ? 'gray' : 'amber'}>{f.status.toLowerCase()}</Badge></li>)}</ul>)}
-          {tab === 'leads' && (x.leads.length === 0 ? <p className="text-sm text-muted">No leads</p> : <ul className="divide-y divide-line">{x.leads.map((l) => <li key={l.id}><Link to={`/leads/${l.id}`} className="flex items-center justify-between py-2.5"><span><b className="text-primary">{l.code}</b> <span className="text-muted">· {fmtDate(l.createdAt)}</span></span><TransferBadge status={l.transferStatus} /></Link></li>)}</ul>)}
+          {tab === 'leads' && (x.leads.length === 0 ? <p className="text-sm text-muted">No leads</p> : <ul className="divide-y divide-line">{x.leads.map((l) => <li key={l.id}><RowLink to={`/leads/${l.id}`} mine={l.executiveId === user.id} className="flex items-center justify-between py-2.5"><span><b className="text-primary">{l.code}</b> <span className="text-muted">· {fmtDate(l.createdAt)}</span></span><TransferBadge status={l.transferStatus} /></RowLink></li>)}</ul>)}
           {tab === 'docs' && (x.documents.length === 0 ? <p className="text-sm text-muted">No files. Visiting cards are added from a visit.</p> : <CardList docs={x.documents} />)}
         </CardBody></Card>
       </div>
       {archiving && <ArchiveDialog kind="company" name={x.name} onClose={() => setArchiving(false)} onArchive={async (reason) => { await api.post(`/companies/${x.id}/archive`, { reason }); setArchiving(false); toast('Company archived'); c.reload(); }} />}
       {edit && <CompanyForm company={x} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); c.reload(); toast('Company saved'); }} />}
-      {contact && <ContactForm companyId={x.id} contact={contact} onClose={() => setContact(null)} onSaved={() => { setContact(null); c.reload(); }} />}
+      {contact && <ContactForm canRemove={can('crm.admin')} companyId={x.id} contact={contact} onClose={() => setContact(null)} onSaved={() => { setContact(null); c.reload(); }} />}
     </>
   );
 }
-function ContactForm({ companyId, contact, onClose, onSaved }) {
+function ContactForm({ companyId, contact, canRemove, onClose, onSaved }) {
   const toast = useToast();
   const [v, setV] = useState({ name: contact.name || '', designation: contact.designation || '', phone: contact.phone || '', email: contact.email || '', isPrimary: !!contact.isPrimary });
   const [err, setErr] = useState(null);
@@ -60,7 +62,7 @@ function ContactForm({ companyId, contact, onClose, onSaved }) {
   const save = async () => { try { const b = { ...v, email: v.email || undefined }; contact.id ? await api.put(`/companies/${companyId}/contacts/${contact.id}`, b) : await api.post(`/companies/${companyId}/contacts`, b); toast('Contact saved'); onSaved(); } catch (e) { setErr(e); } };
   const remove = async () => { if (!confirm(`Remove ${contact.name}?`)) return; try { await api.del(`/companies/${companyId}/contacts/${contact.id}`); onSaved(); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title={contact.id ? 'Edit contact' : 'Add contact'} footer={<>{contact.id && <Button variant="ghost" onClick={remove}>Remove</Button>}<Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={contact.id ? 'Edit contact' : 'Add contact'} footer={<>{contact.id && canRemove && <Button variant="ghost" onClick={remove}>Remove</Button>}<Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Name" required value={v.name} onChange={set('name')} error={err?.fields?.name} />
         <Input label="Designation" value={v.designation} onChange={set('designation')} />

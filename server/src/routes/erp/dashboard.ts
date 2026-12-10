@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../../db';
 import { hasFinance } from '../../lib/auth';
+import { can } from '../../lib/roles';
 import { dateOnly, localDate, addDaysStr, today } from '../../lib/dates';
 import { C } from '../../../../src/lib/config';
 import { MONEY_ACTIONS } from '../../services/domestic';
@@ -8,6 +9,15 @@ import { MONEY_ACTIONS } from '../../services/domestic';
 /** activity_log rows about money: whole money modules, plus the money actions of modules that are otherwise open to everyone. */
 export const MONEY_ENTITIES = ['finance', 'servicefees', 'refunds'];
 export const MONEY_LOG_ACTIONS = [...MONEY_ACTIONS, 'PLACEMENT_FEE_SET', 'PLACEMENT_FEE_DELETED', 'PLACEMENT_RECEIPT_ADDED'];
+
+/**
+ * The dashboard's "recent activity" feed shows only rows about modules the user may open: money rows need finance access,
+ * contract rows need erp.contracts.view, and task rows (titles can be private) only appear for users who see all tasks.
+ */
+export function recentWhere(ws: string, u: { role: string }) {
+  const hidden = [...(hasFinance(u as any) ? [] : MONEY_ENTITIES), ...(can(u.role as any, 'erp.contracts.view') ? [] : ['contracts']), ...(can(u.role as any, 'erp.tasks.assign') ? [] : ['tasks'])];
+  return { workspace: ws, app: 'ERP' as const, ...(hidden.length ? { entity: { notIn: hidden } } : {}), ...(hasFinance(u as any) ? {} : { action: { notIn: MONEY_LOG_ACTIONS } }) };
+}
 
 const r = Router();
 r.get('/', async (req, res) => {
@@ -20,7 +30,7 @@ r.get('/', async (req, res) => {
     prisma.cvIntakeItem.count({ where: { workspace: ws, status: 'Needs review' } }),
     prisma.interview.findMany({ where: { workspace: ws, date: { gte: today(), lte: dateOnly(addDaysStr(localDate(), 14))! }, status: { notIn: ['Cancelled', 'Completed'] } }, orderBy: { date: 'asc' }, take: 10, select: { id: true, date: true, type: true, method: true, city: true, platform: true, client: { select: { name: true } }, order: { select: { code: true } } } }),
     prisma.document.count({ where: { workspace: ws, isCurrent: true, candidateId: { not: null }, expiryDate: { not: null, lte: dateOnly(addDaysStr(localDate(), 30))! } } }),
-    prisma.activityLog.findMany({ where: { workspace: ws, app: 'ERP', ...(hasFinance(req.user) ? {} : { entity: { notIn: MONEY_ENTITIES }, action: { notIn: MONEY_LOG_ACTIONS } }) }, orderBy: { at: 'desc' }, take: 12, select: { id: true, at: true, text: true, app: true, user: { select: { name: true } } } }),
+    prisma.activityLog.findMany({ where: recentWhere(ws, req.user), orderBy: { at: 'desc' }, take: 12, select: { id: true, at: true, text: true, app: true, user: { select: { name: true } } } }),
   ]);
   const stage = Object.fromEntries(byStatus.map((g) => [g.status, g._count._all]));
   const groups = C.pipelineGroups.map((g) => ({ label: g.label, count: g.stages.reduce((s, k) => s + (stage[k] ?? 0), 0) }));

@@ -67,7 +67,7 @@ r.get('/summary', async (req, res) => {
   const idx = (s: string) => STATUSES.indexOf(s);
   const g = cases.filter((c) => c.handoverDate).map((c) => guaranteeOf(c.handoverDate, t).state);
   const out: Record<string, unknown> = {
-    cases: cases.length, enquiries: cases.length, profilesShared: cases.filter((c) => idx(c.status) >= 1).length,
+    cases: cases.length, enquiries: cases.filter((c) => c.status === 'Customer Enquiry').length, // only cases still at the enquiry stage (no inflated stats) profilesShared: cases.filter((c) => idx(c.status) >= 1).length,
     visaCases: cases.filter((c) => c.status === 'Visa & Travel').length,
     handovers: cases.filter((c) => ['Arrival / Handover', 'Guarantee / Complaints'].includes(c.status)).length,
     guarantees: { active: g.filter((s) => s === 'Active').length, expiringSoon: g.filter((s) => s === 'Expiring soon').length, expired: g.filter((s) => s === 'Expired').length },
@@ -466,11 +466,14 @@ r.put('/:id/payments/:pid', async (req, res) => {
   const c = await loadCase(req);
   const p = await prisma.receivablePayment.findFirst({ where: { id: intId(req.params.pid, 'payment id'), workspace: req.ws, domesticCaseId: c.id } });
   if (!p) throw notFound('Payment not found');
+  assertActive(c); // an archived case's money record is frozen, like new payments (restore the case first)
   const x = parse(paymentBody, req.body);
   const u = await prisma.$transaction(async (tx) => {
     await checkPayment(tx, c.id, x);
     const amount = money(x.amount);
-    const row = await tx.receivablePayment.update({ where: { id: p.id }, data: { direction: x.direction, category: x.category, date: dateOnly(x.date)!, amount, account: x.account, reference: x.reference ?? '', note: x.note ?? '' } });
+    // a correction that turns it into an Incoming payment gets a receipt number (the existing number is always kept)
+    const receiptNo = x.direction === 'Incoming' && !p.receiptNo ? await nextCode(tx, req.ws, 'receipt', 'RC', (k) => tx.receivablePayment.findFirst({ where: { workspace: req.ws, receiptNo: k } })) : undefined;
+    const row = await tx.receivablePayment.update({ where: { id: p.id }, data: { ...(receiptNo ? { receiptNo } : {}), direction: x.direction, category: x.category, date: dateOnly(x.date)!, amount, account: x.account, reference: x.reference ?? '', note: x.note ?? '' } });
     const was = `${p.direction} QAR ${Number(p.amount)} ${p.category} ${iso(p.date)}`, now = `${x.direction} QAR ${amount} ${x.category} ${x.date}`;
     await audit(req, 'DOMESTIC_PAYMENT_CORRECTED', ENTITY, c.id, `Payment ${p.receiptNo || '#' + p.id} on ${c.code} corrected${was !== now ? ` (${was} → ${now})` : ''}`, { code: c.code, tx });
     return row;

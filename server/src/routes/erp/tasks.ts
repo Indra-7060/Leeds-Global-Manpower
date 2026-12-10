@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { prisma, type Tx } from '../../db';
 import { parse, reqStr, optStr, optId, reqInt, nullDate } from '../../lib/validate';
-import { intId, paging, paged } from '../../lib/http';
+import { intId, paging, paged, sendCsv } from '../../lib/http';
 import { dateOnly, iso } from '../../lib/dates';
 import { badRequest, forbidden, notFound } from '../../lib/errors';
 import { C } from '../../../../src/lib/config';
@@ -99,6 +99,12 @@ r.get('/', async (req, res) => {
   const where = { AND: and };
   // default order = Next.js tasks page (open first, then by due date)
   const orderBy: any = q.sort === 'due_desc' ? [{ status: 'asc' }, { dueDate: 'desc' }, { id: 'desc' }] : q.sort === 'created_desc' ? [{ id: 'desc' }] : [{ status: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }];
+  if (req.query.format === 'csv') { // same filters and visibility as the list (non-assigners only get their own / created tasks)
+    const rows = await present(await prisma.task.findMany({ where, include, orderBy, take: 20000 }), req.user);
+    await audit(req, 'TASKS_EXPORTED', 'tasks', null, `Task list exported to CSV (${rows.length} row(s))`);
+    return sendCsv(res, `tasks-${today()}.csv`, [['Task', 'Title', 'Type', 'Priority', 'Status', 'State', 'Due date', 'Days late', 'Assigned to', 'Created by', 'Linked record', 'Detail'],
+      ...rows.map((t) => [t.code, t.title, t.kind, t.priority, t.status, t.state, t.dueDate ?? '', t.daysLate || '', t.assignee?.name ?? '', t.createdBy?.name ?? '', t.linkedCode ? `${t.linkLabel || t.linkedEntity} ${t.linkedCode}`.trim() : '', t.detail ?? ''])]);
+  }
   const [items, total] = await Promise.all([prisma.task.findMany({ where, include, orderBy, skip: p.skip, take: p.take }), prisma.task.count({ where })]);
   res.json(paged(await present(items, req.user), total, p));
 });

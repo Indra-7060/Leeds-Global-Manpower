@@ -8,7 +8,7 @@ import { AdvanceButton, AlertBadges, TicketStepBadge, TravelForm, TravelPanel, u
 /** Tickets & arrivals — AIR tickets, flights and arrival coordination (Next.js /tickets, V4 "Ticket & travel" / "Arrival"). */
 export default function Tickets() {
   const toast = useToast(); const meta = useTicketMeta();
-  const [q, setQ] = useState({ view: 'all', q: '', step: '', from: '', to: '', alert: '', page: 1 });
+  const [q, setQ] = useState({ view: 'all', q: '', step: '', from: '', to: '', alert: '', sort: '', page: 1 });
   const [co, setCo] = useState(null); const [ord, setOrd] = useState(null);
   const params = { ...q, clientId: co?.id || '', orderId: ord?.id || '' };
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
@@ -50,7 +50,8 @@ export default function Tickets() {
         <Select label="Reminder" placeholder="Any" options={(meta.data?.alerts || []).map((a) => [a.id, a.action])} value={q.alert} onChange={set('alert')} />
         <Input label={q.view === 'arrivals' ? 'Arrival from' : 'Flight date from'} type="date" value={q.from} onChange={set('from')} />
         <Input label={q.view === 'arrivals' ? 'Arrival to' : 'Flight date to'} type="date" value={q.to} onChange={set('to')} />
-        {filtered && <div className="flex items-end"><Button variant="ghost" onClick={() => { setCo(null); setOrd(null); setQ({ view: q.view, q: '', step: '', from: '', to: '', alert: '', page: 1 }); }}>Clear filters</Button></div>}
+        <Select label="Sort" options={[['', 'Default for this view'], ['departure', 'Flight date'], ['arrival', 'Arrival date'], ['code', 'Candidate code'], ['updated', 'Last updated']]} value={q.sort} onChange={set('sort')} />
+        {filtered && <div className="flex items-end"><Button variant="ghost" onClick={() => { setCo(null); setOrd(null); setQ({ view: q.view, q: '', step: '', from: '', to: '', alert: '', sort: '', page: 1 }); }}>Clear filters</Button></div>}
       </CardBody></Card>
       {q.view === 'departures' && win && <p className="mb-2 text-sm text-muted">Flights from {fmtDate(win.from)} to {fmtDate(win.to)}.</p>}
       <ErrorBox error={rows.error} />

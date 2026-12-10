@@ -69,7 +69,7 @@ async function load(req: any, id: number) {
     assignedTo: { select: { id: true, name: true } }, contacts: { orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }] },
     visits: { orderBy: { date: 'desc' }, take: 50, include: { user: { select: { id: true, name: true } } } },
     followUps: { orderBy: { dueAt: 'desc' }, take: 50, include: { assignedTo: { select: { id: true, name: true } } } },
-    leads: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, transferStatus: true, createdAt: true } },
+    leads: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, transferStatus: true, createdAt: true, executiveId: true } },
     documents: { where: { isCurrent: true }, include: { file: { select: { id: true, originalName: true, mime: true, size: true } } } },
   } });
   if (!c) throw notFound('Company not found');
@@ -95,8 +95,10 @@ function forViewer(c: Loaded, user: { id: number; role: string }) {
   };
 }
 /** Same rule as editing the company: the assigned executive, the creator, or a CRM administrator. */
+export const canEditCompany = (req: any, c: { assignedToId: number | null; createdById: number | null }) =>
+  isCrmAdmin(req.user) || c.assignedToId === req.user.id || c.createdById === req.user.id;
 function assertCanEdit(req: any, c: { assignedToId: number | null; createdById: number | null }, what = 'edit this company') {
-  if (!isCrmAdmin(req.user) && c.assignedToId !== req.user.id && c.createdById !== req.user.id) throw forbidden(`Only the assigned executive or an admin can ${what}`);
+  if (!canEditCompany(req, c)) throw forbidden(`Only the assigned executive or an admin can ${what}`);
 }
 const contactText = (k: { name: string; designation?: string; phone?: string; email?: string; isPrimary?: boolean }) =>
   [k.name, k.designation, k.phone, k.email].filter(Boolean).join(' · ') + (k.isPrimary ? ' (primary)' : '');

@@ -29,7 +29,7 @@ export default function CorporateVacancies() {
 
 function VacancyList() {
   const nav = useNavigate(); const toast = useToast(); const meta = useCorpMeta();
-  const [q, setQ] = useState({ q: '', status: '', source: '', archived: '', page: 1 });
+  const [q, setQ] = useState({ q: '', status: '', source: '', archived: '', sort: '', page: 1 });
   const [co, setCo] = useState(null);
   const qs = new URLSearchParams(Object.entries({ ...q, clientId: co?.id || '' }).filter(([, v]) => v)).toString();
   const rows = useLoad(() => api.get(`/corporate/vacancies?${qs}`), [qs]);
@@ -47,6 +47,7 @@ function VacancyList() {
         <Lookup label="Company" value={co} onChange={(v) => { setCo(v); setQ({ ...q, page: 1 }); }} search={searchCorporateCompanies} render={companyLabel} placeholder="Any company" />
         <Select label="Status" placeholder="Any" options={meta.data?.vacancyStatuses || []} value={q.status} onChange={up('status')} />
         <Select label="Source" placeholder="Any" options={meta.data?.vacancySources || []} value={q.source} onChange={up('source')} />
+        <Select label="Sort" options={[['', 'Newest first'], ['oldest', 'Oldest first'], ['code', 'Vacancy code'], ['company', 'Company name']]} value={q.sort} onChange={up('sort')} />
         <div className="sm:col-span-2 lg:col-span-5"><Checkbox label="Show archived vacancies" checked={q.archived === '1'} onChange={(e) => setQ({ ...q, archived: e.target.checked ? '1' : '', page: 1 })} /></div>
       </CardBody></Card>
       <ErrorBox error={rows.error} />

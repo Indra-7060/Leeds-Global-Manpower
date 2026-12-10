@@ -38,7 +38,7 @@ export function UsersPage({ title = 'Team', showExecutiveNo }) {
 function UserForm({ user, roles, onClose, onSaved, onReset }) {
   const { api } = useAuth();
   const isNew = !user.id;
-  const f = useForm({ name: user.placeholder ? '' : user.name || '', email: user.email || '', username: user.username || '', phone: user.phone || '', territory: user.territory || '', notes: user.notes || '', role: user.role || roles[0]?.id || '', active: user.active ?? true, placeholder: user.placeholder ?? false });
+  const f = useForm({ name: user.placeholder ? '' : user.name || '', email: user.email || '', username: user.username || '', phone: user.phone || '', territory: user.territory || '', notes: user.notes || '', role: user.role || roles[0]?.id || '', active: user.placeholder ? true : user.active ?? true, placeholder: user.placeholder ?? false });
   const [error, setError] = useState(null); const [busy, setBusy] = useState(false);
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);

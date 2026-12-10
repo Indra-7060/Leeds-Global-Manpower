@@ -18,7 +18,7 @@ export default function CandidateDetail() {
   if (c.error) return <ErrorBox error={c.error} />;
   if (!c.data || !meta.data) return <Loading />;
   const x = c.data;
-  const del = async () => { if (!confirm(`Delete candidate ${x.code}? Documents stay stored.`)) return; try { await api.del(`/candidates/${id}`); toast('Candidate deleted'); nav('/candidates'); } catch (e) { toast.error(e); } };
+  const del = async () => { if (!confirm(`Delete candidate ${x.code}? This cannot be undone. A candidate with documents, interviews, CV submissions, warranty or finance records cannot be deleted.`)) return; try { await api.del(`/candidates/${id}`); toast('Candidate deleted'); nav('/candidates'); } catch (e) { toast.error(e); } };
   const byCat = {};
   for (const d of x.documents) (byCat[d.category] ??= []).push(d);
   return (

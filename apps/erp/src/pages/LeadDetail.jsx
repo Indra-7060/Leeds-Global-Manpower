@@ -22,7 +22,7 @@ export default function LeadDetail() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2"><CardBody>
           <div className="mb-3"><TransferBadge status={x.transferStatus} /></div>
-          <DL items={[['Company', <Link className="text-primary" to={`/companies/${x.client.id}`}>{x.client.name}</Link>], ['Industry', x.client.industry], ['Phone', x.client.phone], ['E-mail', x.client.email],
+          <DL items={[['Company', <Link key="company" className="text-primary" to={`/companies/${x.client.id}`}>{x.client.name}</Link>], ['Industry', x.client.industry], ['Phone', x.client.phone], ['E-mail', x.client.email],
             ['Marketing executive', x.executive?.name], ['Executive phone', x.executive?.phone], ['Visit', x.visit ? `${fmtDate(x.visit.date)} · ${x.visit.outcome}` : 'Entered manually'], ['Person met', x.visit ? [x.visit.personMet, x.visit.personMetDesignation, x.visit.personMetPhone].filter(Boolean).join(' · ') : '']]} />
           {(x.notes || x.visit?.discussion) && <p className="mt-4 whitespace-pre-wrap rounded-xl bg-surface-2 p-3 text-sm">{x.notes || x.visit.discussion}</p>}
         </CardBody></Card>

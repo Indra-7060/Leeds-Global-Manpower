@@ -53,7 +53,7 @@ export default function VisitDetail() {
         <Card className="lg:col-span-2 print-full"><CardBody>
           <div className="mb-4 flex flex-wrap gap-2"><VisitStatus status={x.status} /><OutcomeBadge outcome={x.outcome} /></div>
           <DL items={[
-            ['Company', <Link className="font-semibold text-primary" to={`/companies/${x.clientId}`}>{x.client.name}</Link>], ['City', x.client.city],
+            ['Company', <Link key="company" className="font-semibold text-primary" to={`/companies/${x.clientId}`}>{x.client.name}</Link>], ['City', x.client.city],
             ['Check-in', fmtTime(x.checkInAt)], ['Check-out', x.checkOutAt ? fmtTime(x.checkOutAt) : x.status === 'IN_PROGRESS' ? 'Still at the company' : '—'],
             ['Time spent', duration(minutesBetween(x.checkInAt, x.checkOutAt))], ['Purpose', x.purpose],
             ['Person met', x.personMet || x.contact], ['Designation', x.personMetDesignation], ['Mobile', x.personMetPhone], ['E-mail', x.personMetEmail],

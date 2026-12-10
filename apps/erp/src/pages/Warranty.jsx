@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button, Card, CardBody, Checkbox, DataTable, ErrorBox, Input, PageHeader, Pager, Select, Stat, fmtDate, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
-import { Lookup, Section, searchCompanies } from '../components/common';
+import { Lookup, Section, searchAllCompanies } from '../components/common';
 import { AdvanceDialog, ExpiryBadge, WarrantyForm, WarrantyStatusBadge, useWarrantyMeta } from '../components/WarrantyCommon';
 
 /** Warranty & Replacements (Next.js /warranty): cases list with filters, "next step", expiry pill, create; detail page for the rest. */
@@ -36,7 +36,7 @@ export default function Warranty() {
         <Select label="Division" placeholder="All divisions" options={m?.divisions || []} value={q.division} onChange={(e) => setQ({ ...q, division: e.target.value, page: 1 })} />
         <Select label="Status" placeholder="All statuses" options={m?.statuses || []} value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value, page: 1 })} />
         <Select label="Expiry" placeholder="Any" options={[['alert', `Expired or ≤ ${m?.alertDays ?? 30} days`], ['soon', `≤ ${m?.alertDays ?? 30} days left`], ['expired', 'Expired']]} value={q.expiring} onChange={(e) => setQ({ ...q, expiring: e.target.value, page: 1 })} />
-        <Lookup label="Client company" value={client} onChange={(c) => { setClient(c); setQ((x) => ({ ...x, page: 1 })); }} search={searchCompanies} />
+        <Lookup label="Client company" value={client} onChange={(c) => { setClient(c); setQ((x) => ({ ...x, page: 1 })); }} search={searchAllCompanies} />
         <Select label="Sort by" options={[['', 'Case number'], ['expiry', 'Expiry (soonest first)'], ['created', 'Newest first']]} value={q.sort} onChange={(e) => setQ({ ...q, sort: e.target.value, page: 1 })} />
         <div className="flex flex-col justify-end gap-2 pb-2">
           <Checkbox label="Open cases only" checked={q.open === '1'} onChange={(e) => setQ({ ...q, open: e.target.checked ? '1' : '', page: 1 })} />

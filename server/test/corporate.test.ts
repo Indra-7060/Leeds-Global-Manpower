@@ -176,7 +176,9 @@ describe('placement documents', () => {
     const d = await team.get(`/corporate/placements/${p.id}`);
     const docs = d.body.documents.filter((x: any) => x.category === 'CORPORATE_CONTRACT');
     expect(docs.map((x: any) => [x.version, x.isCurrent])).toEqual([[2, true], [1, false]]);
-    expect((await openFile(team, 'erp', v1.body.fileId)).status).toBe(200);
+    // M9: signed contracts follow the Contracts permission (erp.contracts.view – MD / Admin Manager)
+    expect((await openFile(team, 'erp', v1.body.fileId)).status).toBe(403);
+    expect((await openFile(md, 'erp', v1.body.fileId)).status).toBe(200);
     expect((await openFile(crm, 'crm', v2.body.fileId)).status).toBe(403);
     const del = await admin.del(`/corporate/placements/${p.id}`); expect(del.status).toBe(409); expect(del.body.error.message).toMatch(/document/);
     expect((await team.get(`/corporate/placements/${p.id}/history`)).body.map((h: any) => h.action)).toContain('DOCUMENT_UPLOADED');

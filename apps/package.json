@@ -2,10 +2,15 @@
   "name": "lgm-websites",
   "private": true,
   "description": "Marketing CRM and Recruitment ERP websites (Vite + React + Tailwind). They call the shared API in ../server.",
-  "workspaces": ["shared", "crm", "erp"],
+  "workspaces": [
+    "shared",
+    "crm",
+    "erp"
+  ],
   "scripts": {
     "dev:crm": "npm run dev -w crm",
     "dev:erp": "npm run dev -w erp",
-    "build": "npm run build -w crm && npm run build -w erp"
+    "build": "npm run build -w crm && npm run build -w erp",
+    "lint": "eslint ."
   }
 }

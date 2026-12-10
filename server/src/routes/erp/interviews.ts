@@ -95,6 +95,9 @@ r.put('/:id/entries/:entryId', async (req, res) => {
   const e = i.entries.find((k) => k.id === intId(req.params.entryId));
   if (!e) throw notFound('Candidate is not on this interview');
   const x = parse(z.object({ attended: z.enum(['', 'Yes', 'No']).optional(), decision: z.enum(['Pending', 'Selected', 'Rejected']).optional(), note: optStr(190), salaryOffered: optNum(0) }), req.body);
+  // Same rule and wording as Next.js saveInterviewEntry: a no-show has no decision.
+  const attended = x.attended ?? e.attended, decision = x.decision ?? e.decision;
+  if (attended === 'No' && decision !== 'Pending') throw badRequest('A candidate who did not attend cannot be selected or rejected.', { decision: 'A candidate who did not attend cannot be selected or rejected.' });
   await prisma.$transaction(async (tx) => {
     await tx.interviewEntry.update({ where: { id: e.id }, data: defined({ attended: x.attended, decision: x.decision, note: x.note, salaryOffered: x.salaryOffered }) as any });
     if (x.decision && x.decision !== e.decision) {
@@ -108,6 +111,8 @@ r.put('/:id/entries/:entryId', async (req, res) => {
       }
     }
   });
+  if ((x.decision && x.decision !== e.decision) || (x.attended !== undefined && x.attended !== e.attended))
+    await audit(req, 'INTERVIEW_RESULT', 'candidates', e.candidateId, `Interview result for ${e.candidate.code} (interview #${i.id}): attended ${attended || 'not recorded'}, decision ${decision}`, { code: e.candidate.code });
   emitApp('ERP', 'interview:changed', { id: i.id }); emitApp('ERP', 'candidate:changed', { id: e.candidateId });
   res.json(await load(req, i.id));
 });

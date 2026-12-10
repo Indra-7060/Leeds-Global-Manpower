@@ -117,7 +117,9 @@ export async function returnLead(req: Request, leadId: number, reason: string) {
   if (!lead) throw notFound('Lead not found');
   if (!['PENDING', 'FAILED'].includes(lead.transferStatus)) throw conflict('Only leads waiting for conversion can be returned');
   await prisma.$transaction(async (tx) => {
-    await tx.lead.update({ where: { id: lead.id }, data: { transferStatus: 'RETURNED', returnedReason: reason } });
+    // Conditional: a conversion that claimed the lead meanwhile wins, and the lead is never both converted and returned.
+    const done = await tx.lead.updateMany({ where: { id: lead.id, transferStatus: { in: ['PENDING', 'FAILED'] } }, data: { transferStatus: 'RETURNED', returnedReason: reason } });
+    if (!done.count) throw conflict('This lead is being converted or was already handled – refresh the page');
     await tx.leadConversion.deleteMany({ where: { leadId: lead.id, status: 'FAILED' } }); // a failed attempt row only; successful conversions can never be returned
     await ev(tx, lead.id, req.user.id, 'RETURNED', 'OK', reason);
   });

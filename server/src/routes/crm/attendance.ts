@@ -33,7 +33,7 @@ r.post('/check-out', async (req, res) => {
   const a = await prisma.attendance.findUnique({ where: { userId_workDate: { userId: req.user.id, workDate: today() } } });
   if (!a?.checkInAt) throw conflict('Check in at the office first');
   if (a.checkOutAt) throw conflict('You have already checked out today');
-  const open = await prisma.visit.findFirst({ where: { userId: req.user.id, status: 'IN_PROGRESS' }, include: { client: { select: { name: true } } } });
+  const open = await prisma.visit.findFirst({ where: { workspace: req.ws, userId: req.user.id, status: 'IN_PROGRESS' }, include: { client: { select: { name: true } } } });
   const u = await prisma.attendance.update({ where: { id: a.id }, data: { checkOutAt: new Date(), checkOutLat: x.lat, checkOutLng: x.lng, notes: x.notes ?? a.notes } });
   await audit(req, 'ATTENDANCE_CHECK_OUT', 'attendance', a.id, `${req.user.name} checked out of the office`);
   emitApp('CRM', 'attendance:changed', { userId: req.user.id });

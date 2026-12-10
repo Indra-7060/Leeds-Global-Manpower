@@ -17,7 +17,9 @@ export function paged<T>(items: T[], total: number, p: { page: number; pageSize:
 export function toCsv(rows: unknown[][]): string {
   const cell = (v: unknown) => {
     let s = v === null || v === undefined ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // spreadsheet formula-injection guard
+    // spreadsheet formula-injection guard; real numbers (e.g. -250.50 from a numeric field) stay numbers
+    const isNumber = typeof v === 'number' || (typeof v === 'object' && v !== null && 'toFixed' in (v as any));
+    if (!isNumber && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return '"' + s.replace(/"/g, '""') + '"';
   };
   return '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n');

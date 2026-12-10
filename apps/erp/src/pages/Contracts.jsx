@@ -17,7 +17,7 @@ export default function Contracts() {
 
 function ContractLibrary({ manage }) {
   const nav = useNavigate(); const toast = useToast();
-  const [q, setQ] = useState({ division: 'all', archived: '', band: '', q: '', page: 1 });
+  const [q, setQ] = useState({ division: 'all', archived: '', band: '', q: '', sort: '', page: 1 });
   const qs = new URLSearchParams(Object.entries(q).filter(([k, v]) => v && !(k === 'division' && v === 'all'))).toString();
   const list = useLoad(() => api.get(`/contracts?${qs}`), [qs]);
   useRealtime(['contract:changed'], list.reload);
@@ -39,6 +39,7 @@ function ContractLibrary({ manage }) {
       <Card className="mb-4"><CardBody className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <Input label="Search" className="flex-1" placeholder="Code, company, sponsor, title or agreement type" value={q.q} onChange={(e) => pick({ q: e.target.value })} />
         <Select label="Expiry alert" placeholder="All" options={BANDS} value={q.band} onChange={(e) => pick({ band: e.target.value })} />
+        <Select label="Sort" options={[['', 'Expiry date (soonest first)'], ['newest', 'Newest first'], ['code', 'Contract code'], ['title', 'Title']]} value={q.sort} onChange={(e) => pick({ sort: e.target.value })} />
         <Select label="Show" options={[['', 'Active'], ['1', `Archived${m ? ` (${m.archived})` : ''}`]]} value={q.archived} onChange={(e) => pick({ archived: e.target.value })} />
       </CardBody></Card>
       <ErrorBox error={list.error} />

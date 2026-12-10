@@ -113,7 +113,9 @@ async function buildData(req: Request, x: Body, w?: WarrantyCase) {
   // domestic sponsor case: only on a Domestic case
   const domesticCaseId = has('domesticCaseId') ? x.domesticCaseId ?? null : w?.domesticCaseId ?? null;
   if (domesticCaseId) {
-    if (!(await prisma.domesticCase.findFirst({ where: { id: domesticCaseId, workspace: ws }, select: { id: true } }))) fields.domesticCaseId = 'Domestic case not found';
+    const dc = await prisma.domesticCase.findFirst({ where: { id: domesticCaseId, workspace: ws }, select: { id: true, code: true, archivedAt: true } });
+    if (!dc) fields.domesticCaseId = 'Domestic case not found';
+    else if (dc.archivedAt && dc.id !== w?.domesticCaseId) fields.domesticCaseId = `${dc.code} is archived – restore it before linking it`;
     else if (division !== 'Domestic') fields.domesticCaseId = 'A domestic sponsor case can only be linked to a Domestic warranty case';
   }
   // complaint / resolution dates (ERP_Analysis_And_Documentation/MODULE_WISE_WORKFLOW.md §B steps 8 and 10)
@@ -330,8 +332,10 @@ r.post('/:id/replacement', async (req, res) => {
   const w = await findCase(req, intId(req.params.id));
   assertActive(w);
   const { candidateId } = parse(z.object({ candidateId: reqInt(1) }), req.body);
-  const c = await prisma.candidate.findFirst({ where: { id: candidateId, workspace: req.ws }, select: { id: true, code: true, name: true } });
+  const c = await prisma.candidate.findFirst({ where: { id: candidateId, workspace: req.ws }, select: { id: true, code: true, name: true, clientId: true } });
   if (!c) throw badRequest(INVALID, { candidateId: 'Candidate not found' });
+  // same rule as the order link: a case for a registered company takes a replacement from that company's candidates
+  if (w.clientId && c.clientId && c.clientId !== w.clientId) throw badRequest(INVALID, { candidateId: `${c.code} belongs to a different client than this warranty case` });
   if (c.id === w.candidateId) throw badRequest(INVALID, { candidateId: 'The replacement must be a different candidate from the original one' });
   if (c.id === w.replacementCandidateId) throw conflict(`${c.code} is already recorded as the replacement`);
   const prev = w.replacementCandidateId ? await prisma.candidate.findUnique({ where: { id: w.replacementCandidateId }, select: { code: true } }) : null;

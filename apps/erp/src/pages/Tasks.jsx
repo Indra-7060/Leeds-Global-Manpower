@@ -43,7 +43,7 @@ export default function Tasks() {
   return (
     <>
       <PageHeader title="Tasks & Alerts" subtitle="Staff tasks with owners and due dates, and reminders computed from the records"
-        actions={<Button onClick={() => setEditing('new')}>+ New task</Button>} />
+        actions={<><Button onClick={() => setEditing('new')}>+ New task</Button><Button variant="secondary" onClick={() => api.download(`/tasks?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Open tasks" value={s ? s.open : '…'} hint={s?.scope === 'all' ? 'All staff' : 'Yours'} onClick={statFilter('Open')} />
         <Stat label="Overdue" tone="red" value={s ? s.overdue : '…'} hint="Past due date" onClick={statFilter('Late')} />

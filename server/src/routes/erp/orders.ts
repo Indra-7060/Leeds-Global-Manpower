@@ -50,6 +50,8 @@ r.post('/', async (req, res) => {
   const client = await prisma.client.findFirst({ where: { id: x.clientId, workspace: req.ws } });
   if (!client) throw badRequest('Choose the company first', { clientId: 'Company is required' });
   assertActiveCompany(client);
+  // Same rule and wording as Next.js saveOrder (src/lib/repo/mutations.ts): orders belong to the Blue-Collar division.
+  if (client.segment === 'Corporate') throw badRequest('This company is a Corporate-division client. Orders are for Blue-Collar clients — set its division to “Both” if it also hires blue-collar workers.', { clientId: 'Corporate-division client' });
   stripMoney(x, hasFinance(req.user));
   const agency = x.agencyId ? await prisma.agency.findFirst({ where: { id: x.agencyId, workspace: req.ws } }) : null;
   if (x.agencyId && !agency) throw notFound('Agency not found');

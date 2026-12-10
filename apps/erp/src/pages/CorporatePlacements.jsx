@@ -8,7 +8,7 @@ import { FeeStatus, PlacementForm, PlacementStage, companyLabel, searchCorporate
 /** 6 · Corporate — candidate placements, local Qatar and overseas, from shortlist to confirmed joining (Next.js /corporate/candidates). */
 export default function CorporatePlacements() {
   const nav = useNavigate(); const toast = useToast(); const meta = useCorpMeta(); const { can } = useAuth(); const fin = can('erp.finance');
-  const [q, setQ] = useState({ q: '', stage: '', source: '', archived: '', page: 1 });
+  const [q, setQ] = useState({ q: '', stage: '', source: '', archived: '', sort: '', page: 1 });
   const [co, setCo] = useState(null); const [vac, setVac] = useState(null);
   const qs = new URLSearchParams(Object.entries({ ...q, clientId: co?.id || '', vacancyId: vac?.id || '' }).filter(([, v]) => v)).toString();
   const rows = useLoad(() => api.get(`/corporate/placements?${qs}`), [qs]);
@@ -25,6 +25,7 @@ export default function CorporatePlacements() {
         <Lookup label="Company" value={co} onChange={(v) => { setCo(v); setQ({ ...q, page: 1 }); }} search={searchCorporateCompanies} render={companyLabel} placeholder="Any company" />
         <Select label="Stage" placeholder="Any" options={meta.data?.placementStages || []} value={q.stage} onChange={up('stage')} />
         <Select label="Source" placeholder="Any" options={meta.data?.placementSources || []} value={q.source} onChange={up('source')} />
+        <Select label="Sort" options={[['', 'Newest first'], ['oldest', 'Oldest first'], ['code', 'Placement code'], ['candidate', 'Candidate name'], ['joining', 'Confirmed joining (latest first)']]} value={q.sort} onChange={up('sort')} />
         <div className="sm:col-span-2 lg:col-span-5"><Checkbox label="Show archived placements" checked={q.archived === '1'} onChange={(e) => setQ({ ...q, archived: e.target.checked ? '1' : '', page: 1 })} /></div>
       </CardBody></Card>
       <ErrorBox error={rows.error} />

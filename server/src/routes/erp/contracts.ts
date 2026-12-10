@@ -101,7 +101,8 @@ r.get('/', async (req, res) => {
   if (q.division && q.division !== 'all') where.division = q.division;
   if (q.band) where.AND.push(bandWhere(q.band, t));
   if (q.q) where.AND.push({ OR: [{ code: { contains: q.q } }, { title: { contains: q.q } }, { agreementType: { contains: q.q } }, { client: { name: { contains: q.q } } }, { domesticCase: { customer: { contains: q.q } } }, { domesticCase: { code: { contains: q.q } } }] });
-  const orderBy = [{ expiryDate: 'asc' as const }, { code: 'asc' as const }]; // Next.js order
+  const cSort: Record<string, any> = { newest: [{ createdAt: 'desc' }], code: [{ code: 'asc' }], title: [{ title: 'asc' }, { code: 'asc' }] };
+  const orderBy = cSort[String(req.query.sort)] ?? [{ expiryDate: 'asc' as const }, { code: 'asc' as const }]; // default = Next.js order
   if (req.query.format === 'csv') {
     const all = await prisma.contract.findMany({ where, include: listInclude, orderBy, take: 20000 });
     // columns of the Next.js "Contract Expiry" report (src/lib/repo/reports-v8.ts)
@@ -211,6 +212,8 @@ function validate(input: Record<string, unknown>, editing: boolean) {
   if (dom && x.clientId) throw one('clientId', 'Domestic contracts are never filed under a company — remove the company.');
   if (!dom && !x.clientId) throw one('clientId', 'Choose the company this contract belongs to.');
   if (!dom && x.domesticCaseId) throw one('domesticCaseId', 'Only Domestic contracts are filed under a sponsor.');
+  // orders are Blue-Collar company orders: a sponsor's (domestic) contract has no order to link
+  if (dom && x.orderId) throw one('orderId', 'Domestic contracts cannot be linked to an order — remove the order.');
   if (x.signedDate && x.expiryDate && x.expiryDate < x.signedDate) throw one('expiryDate', 'Expiry cannot be before the signed date.');
   return x;
 }

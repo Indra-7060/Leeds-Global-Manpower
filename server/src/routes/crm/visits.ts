@@ -14,7 +14,7 @@ import { dueFor } from '../../services/followups';
 import { nextCode } from '../../services/numbering';
 import { notifyRoles } from '../../services/notify';
 import { emitApp } from '../../services/sockets';
-import { companyBody, findOrCreateCompany } from './companies';
+import { companyBody, findOrCreateCompany, canEditCompany } from './companies';
 
 const r = Router();
 const include = {
@@ -57,15 +57,27 @@ async function lockVisit(tx: Tx, id: number) {
 const COMPANY_LABELS: Record<string, string> = { industry: 'industry', address: 'address', city: 'city', country: 'country', phone: 'phone', email: 'e-mail', website: 'website', crNo: 'CR number', notes: 'notes' };
 const shown = (v: unknown) => (v == null || v === '' ? '—' : String(v));
 
-/** Applies a visit report — company/contact details, follow-up, requirements and an optional lead — in ONE transaction. */
-async function applyReport(tx: Tx, req: any, visit: any, x: Report, extra: Record<string, unknown> = {}) {
+const sameMinute = (a: Date, b: Date | null) => !!b && Math.floor(a.getTime() / 60000) === Math.floor(b.getTime() / 60000);
+const customInstant = (s?: string) => { const m = String(s || '').match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/); return m ? localToUtc(m[1], m[2]) : null; };
+
+/**
+ * Applies a visit report — company/contact details, follow-up, requirements and an optional lead — in ONE transaction.
+ * `editing` = correcting an already completed report: other follow-ups are left alone and the visit's own follow-up keeps
+ * its due date unless the schedule itself was changed (fixing a typo never moves or completes reminders).
+ * Company / contact details: the assigned executive, the creator or a CRM admin may change them (same rule as the company
+ * page); any other executive's report may only fill fields that are still empty. Every change is written to the history.
+ */
+async function applyReport(tx: Tx, req: any, visit: any, x: Report, extra: Record<string, unknown> = {}, editing = false) {
   await lockVisit(tx, visit.id); // one report at a time per visit: never two leads / follow-up sets
   const userId = visit.userId ?? req.user.id;
+  const company: any = await tx.client.findUniqueOrThrow({ where: { id: visit.clientId } });
+  const owner = canEditCompany(req, company);
   if (x.companyDetails) {
     const d: any = { ...x.companyDetails }; delete d.name; delete d.assignedToId;
     Object.keys(d).forEach((k) => d[k] === undefined && delete d[k]);
+    if (!owner) Object.keys(d).forEach((k) => shown(company[k]) !== '—' && delete d[k]); // not their company: fill blanks only
     if (Object.keys(d).length) {
-      const before: any = await tx.client.findUniqueOrThrow({ where: { id: visit.clientId } });
+      const before: any = company;
       const after: any = await tx.client.update({ where: { id: visit.clientId }, data: d });
       const changes = Object.keys(d).filter((k) => shown(before[k]) !== shown(after[k])).map((k) => `${COMPANY_LABELS[k] ?? k}: ${shown(before[k])} → ${shown(after[k])}`);
       if (changes.length) await audit(req, 'COMPANY_UPDATED', 'clients', visit.clientId, `Company ${after.name} updated from visit #${visit.id} – ${changes.join('; ')}`, { client: after.name, tx });
@@ -73,13 +85,20 @@ async function applyReport(tx: Tx, req: any, visit: any, x: Report, extra: Recor
   }
   let contactId = visit.contactId;
   if (x.contact?.name) {
-    const existing = await tx.clientContact.findFirst({ where: { clientId: visit.clientId, name: x.contact.name } });
+    const existing: any = await tx.clientContact.findFirst({ where: { clientId: visit.clientId, name: x.contact.name } });
     if (existing) {
-      await tx.clientContact.update({ where: { id: existing.id }, data: { designation: x.contact.designation ?? existing.designation, phone: x.contact.phone ?? existing.phone, email: x.contact.email ?? existing.email } });
+      const d: any = { designation: x.contact.designation, phone: x.contact.phone, email: x.contact.email };
+      Object.keys(d).forEach((k) => (d[k] === undefined || (!owner && shown(existing[k]) !== '—')) && delete d[k]); // not their company: fill blanks only
+      const changes = Object.keys(d).filter((k) => shown(existing[k]) !== shown(d[k])).map((k) => `${k === 'email' ? 'e-mail' : k}: ${shown(existing[k])} → ${shown(d[k])}`);
+      if (changes.length) {
+        await tx.clientContact.update({ where: { id: existing.id }, data: d });
+        await audit(req, 'CONTACT_UPDATED', 'clients', visit.clientId, `Contact ${existing.name} (${company.name}) updated from visit #${visit.id} – ${changes.join('; ')}`, { client: company.name, tx });
+      }
       contactId = existing.id;
     } else {
       const hasPrimary = await tx.clientContact.count({ where: { clientId: visit.clientId, isPrimary: true } });
       contactId = (await tx.clientContact.create({ data: { workspace: req.ws, clientId: visit.clientId, name: x.contact.name, designation: x.contact.designation ?? '', phone: x.contact.phone ?? '', email: x.contact.email ?? '', isPrimary: !hasPrimary } })).id;
+      await audit(req, 'CONTACT_ADDED', 'clients', visit.clientId, `Contact ${x.contact.name} added to ${company.name} from visit #${visit.id}`, { client: company.name, tx });
     }
   }
   const updated = await tx.visit.update({ where: { id: visit.id }, data: {
@@ -89,11 +108,20 @@ async function applyReport(tx: Tx, req: any, visit: any, x: Report, extra: Recor
   } });
   await tx.client.update({ where: { id: visit.clientId }, data: { crmStatus: x.outcome } });
 
-  // Older open follow-ups of this executive for this company are superseded by this newer visit.
-  await tx.followUp.updateMany({ where: { clientId: visit.clientId, assignedToId: userId, status: { in: ['PENDING', 'SNOOZED'] }, OR: [{ visitId: null }, { visitId: { not: visit.id } }] }, data: { status: 'COMPLETED', completedAt: new Date(), outcome: `Superseded by visit on ${localDate()}` } });
-  await tx.followUp.deleteMany({ where: { visitId: visit.id, status: { in: ['PENDING', 'SNOOZED'] } } });
-  if (x.followUp && x.followUp.type !== 'NONE' && !CLOSED_OUTCOMES.includes(x.outcome)) {
-    await tx.followUp.create({ data: { workspace: req.ws, clientId: visit.clientId, visitId: visit.id, assignedToId: userId, createdById: req.user.id, scheduleType: x.followUp.type, dueAt: dueFor(x.followUp.type, x.followUp.dueAt), note: x.followUp.note || x.followUpRemarks || '' } });
+  // A NEW report supersedes this executive's older open follow-ups for the company. A corrected report does not.
+  if (!editing) await tx.followUp.updateMany({ where: { clientId: visit.clientId, assignedToId: userId, status: { in: ['PENDING', 'SNOOZED'] }, OR: [{ visitId: null }, { visitId: { not: visit.id } }] }, data: { status: 'COMPLETED', completedAt: new Date(), outcome: `Superseded by visit on ${localDate()}` } });
+  const own = await tx.followUp.findFirst({ where: { visitId: visit.id, status: { in: ['PENDING', 'SNOOZED'] } }, orderBy: { id: 'desc' } });
+  const wants = !!x.followUp && x.followUp.type !== 'NONE' && !CLOSED_OUTCOMES.includes(x.outcome);
+  const note = (x.followUp?.note || x.followUpRemarks || '');
+  if (editing && x.followUp === undefined && !CLOSED_OUTCOMES.includes(x.outcome)) {
+    // the corrected report says nothing about the follow-up: keep it exactly as it is
+  } else if (!wants) {
+    await tx.followUp.deleteMany({ where: { visitId: visit.id, status: { in: ['PENDING', 'SNOOZED'] } } }); // explicitly "no follow-up" / closed outcome
+  } else if (editing && own && own.scheduleType === x.followUp!.type && (own.scheduleType !== 'CUSTOM' || sameMinute(customInstant(x.followUp!.dueAt) ?? new Date(0), own.dueAt))) {
+    if (own.note !== note) await tx.followUp.update({ where: { id: own.id }, data: { note } }); // same schedule: keep the due date
+  } else {
+    await tx.followUp.deleteMany({ where: { visitId: visit.id, status: { in: ['PENDING', 'SNOOZED'] } } });
+    await tx.followUp.create({ data: { workspace: req.ws, clientId: visit.clientId, visitId: visit.id, assignedToId: userId, createdById: req.user.id, scheduleType: x.followUp!.type, dueAt: dueFor(x.followUp!.type, x.followUp!.dueAt), note } });
   }
   let lead: any = null;
   const reqs = x.requirements || [];
@@ -122,7 +150,7 @@ async function afterLead(req: any, lead: any, companyName: string) {
 r.get('/', async (req, res) => {
   const q = parse(z.object({ from: optDate(), to: optDate(), userId: optId(), clientId: optId(), status: optStr(20), outcome: optStr(40), q: optStr(100) }), req.query);
   const p = paging(req.query);
-  const where: any = { workspace: req.ws, userId: { not: null }, date: { gte: q.from ? dateOnly(q.from) : undefined, lte: q.to ? dateOnly(q.to) : undefined }, clientId: q.clientId ?? undefined, status: q.status ?? undefined, outcome: q.outcome ?? undefined };
+  const where: any = { workspace: req.ws, date: { gte: q.from ? dateOnly(q.from) : undefined, lte: q.to ? dateOnly(q.to) : undefined }, clientId: q.clientId ?? undefined, status: q.status ?? undefined, outcome: q.outcome ?? undefined };
   if (isCrmAdmin(req.user)) { if (q.userId) where.userId = q.userId; } else where.userId = req.user.id;
   if (q.q) where.OR = [{ client: { name: { contains: q.q } } }, { personMet: { contains: q.q } }, { contact: { contains: q.q } }];
   if (req.query.format === 'csv') {
@@ -137,18 +165,18 @@ r.get('/', async (req, res) => {
   ]);
   res.json(paged(items, total, p));
 });
-r.get('/current', async (req, res) => res.json(await prisma.visit.findFirst({ where: { userId: req.user.id, status: 'IN_PROGRESS' }, include })));
+r.get('/current', async (req, res) => res.json(await prisma.visit.findFirst({ where: { workspace: req.ws, userId: req.user.id, status: 'IN_PROGRESS' }, include })));
 
 /** Company-visit check-in: starts the visit clock (separate from office attendance). */
 r.post('/check-in', async (req, res) => {
   const x = parse(z.object({ clientId: optId(), company: companyBody.optional(), purpose: optStr(80), lat: optCoord(), lng: optCoord(), location: optStr(190) }), req.body);
   if (!x.clientId && !x.company) throw badRequest('Choose an existing company or enter a new company', { clientId: 'Required' });
-  const open = await prisma.visit.findFirst({ where: { userId: req.user.id, status: 'IN_PROGRESS' }, include: { client: true } });
+  const open = await prisma.visit.findFirst({ where: { workspace: req.ws, userId: req.user.id, status: 'IN_PROGRESS' }, include: { client: true } });
   if (open) throw conflict(`You are still checked in at ${open.client.name}. Check out of that visit first.`, { visitId: open.id });
   const visit = await prisma.$transaction(async (tx) => {
     // Re-check under a lock on the user row: two check-ins sent at the same moment cannot both open a visit.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${req.user.id} FOR UPDATE`;
-    const still = await tx.visit.findFirst({ where: { userId: req.user.id, status: 'IN_PROGRESS' }, include: { client: { select: { name: true } } } });
+    const still = await tx.visit.findFirst({ where: { workspace: req.ws, userId: req.user.id, status: 'IN_PROGRESS' }, include: { client: { select: { name: true } } } });
     if (still) throw conflict(`You are still checked in at ${still.client.name}. Check out of that visit first.`, { visitId: still.id });
     let clientId = x.clientId;
     if (!clientId) clientId = (await findOrCreateCompany(tx, req.ws, { ...x.company!, assignedToId: req.user.id }, req.user.id)).id;
@@ -211,7 +239,7 @@ r.put('/:id', async (req, res) => {
   }
   const out = await prisma.$transaction(async (tx) => {
     if ((await lockVisit(tx, v.id)) !== 'COMPLETED') throw conflict('Check out of the visit to complete its report');
-    return applyReport(tx, req, v, x, extra);
+    return applyReport(tx, req, v, x, extra, true);
   });
   await audit(req, 'VISIT_UPDATED', 'visits', v.id, `Visit report updated: ${v.client.name}`, { client: v.client.name });
   await afterLead(req, out.lead, v.client.name);

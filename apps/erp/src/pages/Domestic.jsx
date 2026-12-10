@@ -19,7 +19,7 @@ export default function Domestic() {
       <PageHeader title="Domestic Workers" subtitle="Individual Qatari and eligible resident sponsors (not corporate customers)" />
       <ErrorBox error={summary.error} />
       {s && <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Enquiries" value={s.enquiries} hint="Sponsor cases" />
+        <Stat label="Enquiries" value={s.enquiries} hint="Cases at “Customer Enquiry”" />
         <Stat label="Workers shared" value={s.profilesShared} hint="Profiles stage or later" tone="blue" />
         <Stat label="Visa cases" value={s.visaCases} hint="Visa & Travel" tone="gold" />
         <Stat label="Handovers" value={s.handovers} hint="Arrival / guarantee" tone="green" />

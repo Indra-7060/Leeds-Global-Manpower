@@ -36,6 +36,8 @@ export function Lookup({ label, value, onChange, search, render = (x) => x.name,
   );
 }
 export const searchCompanies = (q) => api.get(`/companies/lookup?q=${encodeURIComponent(q)}`);
+/** Every division (Blue-Collar, Corporate, Both) – for modules that serve all clients, such as warranty cases. */
+export const searchAllCompanies = (q) => api.get(`/companies/lookup?segment=all&q=${encodeURIComponent(q)}`);
 export const searchOrders = (q) => api.get(`/orders?pageSize=20&q=${encodeURIComponent(q)}`).then((r) => r.items);
 export const orderLabel = (o) => `${o.code} · ${o.qty} × ${o.trade} · ${o.client?.name ?? ''}`;
 

@@ -80,7 +80,11 @@ r.delete('/:id', async (req, res) => {
   const l = await load(req, intId(req.params.id));
   if (!isCrmAdmin(req.user) && l.executiveId !== req.user.id) throw forbidden();
   if (!['NOT_SENT', 'RETURNED'].includes(l.transferStatus)) throw badRequest('Only leads that were not sent (or were returned) can be deleted');
-  await prisma.lead.delete({ where: { id: l.id } }); // its requirement lines + history cascade; the visit and company stay
+  await prisma.$transaction([
+    // Requirement lines recorded on the visit belong to the visit report: keep them (unlinked) instead of letting them cascade away.
+    prisma.leadRequirement.updateMany({ where: { leadId: l.id, visitId: { not: null } }, data: { leadId: null } }),
+    prisma.lead.delete({ where: { id: l.id } }), // remaining requirement lines + history cascade; the visit and company stay
+  ]);
   await audit(req, 'LEAD_DELETED', 'leads', l.id, `Lead ${l.code} deleted`, { code: l.code });
   emitApp('CRM', 'lead:changed', { id: l.id });
   res.json({ ok: true });
