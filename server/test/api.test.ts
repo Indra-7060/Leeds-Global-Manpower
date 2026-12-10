@@ -83,6 +83,18 @@ describe('marketing CRM → recruitment ERP', () => {
     leadId = co.body.leads[0].id;
     expect((await crm.post(`/visits/${visitId}/check-out`, { outcome: 'Interested' })).status).toBe(409);
   });
+  it('visiting cards: images/PDFs are stored with the visit and company; disguised files are refused', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    const up = await crm.agent.post(`/api/crm/visits/${visitId}/cards`).set('Authorization', `Bearer ${crm.token}`).attach('files', png, 'card front.png');
+    expect(up.status).toBe(201);
+    expect(up.body[0]).toMatchObject({ category: 'VISITING_CARD', visitId });
+    expect(up.body[0].file.mime).toBe('image/png');
+    const dl = await crm.agent.get(`/api/crm/files/${up.body[0].fileId}`).set('Authorization', `Bearer ${crm.token}`);
+    expect(dl.status).toBe(200);
+    expect(dl.headers['content-type']).toContain('image/png');
+    const fake = await crm.agent.post(`/api/crm/visits/${visitId}/cards`).set('Authorization', `Bearer ${crm.token}`).attach('files', Buffer.from('MZ\x90\x00not an image'), 'card.png');
+    expect(fake.status).toBe(400);
+  });
   it('executives only see their own visits; admins see all', async () => {
     const other = await login('crm', exec2.username);
     expect((await other.get(`/visits/${visitId}`)).status).toBe(403);

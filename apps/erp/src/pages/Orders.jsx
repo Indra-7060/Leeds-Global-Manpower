@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { Button, Card, CardBody, DataTable, ErrorBox, Input, Modal, PageHeader, Pager, Select, Textarea, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { api } from '../api';
+import { CountrySelect, Lookup, clean, money, searchCompanies, useOrderMeta } from '../components/common';
+
+export default function Orders() {
+  const nav = useNavigate(); const toast = useToast(); const meta = useOrderMeta();
+  const [q, setQ] = useState({ q: '', status: '', page: 1 });
+  const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
+  const rows = useLoad(() => api.get(`/orders?${qs}`), [qs]);
+  useRealtime(['order:changed', 'candidate:changed'], rows.reload);
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <PageHeader title="Orders" subtitle="Step 3 · Manpower orders. Every order belongs to a company." actions={<><Button onClick={() => setAdding(true)}>+ New order</Button><Button variant="secondary" onClick={() => api.download(`/orders?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3">
+        <Input label="Search" className="sm:col-span-2" placeholder="Order, trade or company" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
+        <Select label="Status" placeholder="Any" options={meta.data?.statuses || []} value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value, page: 1 })} />
+      </CardBody></Card>
+      <ErrorBox error={rows.error} />
+      <DataTable rows={rows.data?.items || []} onRowClick={(o) => nav(`/orders/${o.id}`)} empty="No orders" columns={[
+        { key: 'code', label: 'Order', render: (o) => <b className="text-primary">{o.code}</b> },
+        { key: 'client', label: 'Company', render: (o) => o.client.name },
+        { key: 'trade', label: 'Trade', render: (o) => `${o.qty} × ${o.trade}` },
+        { key: 'country', label: 'Source' },
+        { key: 'status', label: 'Status' },
+        { key: 'cands', label: 'Candidates', align: 'right', render: (o) => `${o._count.candidates}/${o.qty}` },
+        { key: 'lead', label: 'Lead', hideMobile: true, render: (o) => o.lead?.code || '—' },
+        { key: 'date', label: 'Date', hideMobile: true, render: (o) => fmtDate(o.orderDate || o.createdAt) },
+      ]} />
+      <Pager page={rows.data?.page} pages={rows.data?.pages} total={rows.data?.total} onPage={(page) => setQ({ ...q, page })} />
+      {adding && <OrderForm onClose={() => setAdding(false)} onSaved={(o) => { setAdding(false); toast(`Order ${o.code} created`); nav(`/orders/${o.id}`); }} />}
+    </>
+  );
+}
+
+export function OrderForm({ order, company, onClose, onSaved }) {
+  const { can } = useAuth(); const fin = can('erp.finance'); const meta = useOrderMeta();
+  const agencies = useLoad(() => api.get('/agencies'), []);
+  const iso = (d) => (d ? String(d).slice(0, 10) : '');
+  const [co, setCo] = useState(company || (order ? { id: order.clientId, label: order.client?.name } : null));
+  const [v, setV] = useState({
+    trade: order?.trade || '', qty: order?.qty ?? '', country: order?.country || '', status: order?.status || '', agencyId: order?.agencyId || '', workCountry: order?.workCountry || 'Qatar', jobLocation: order?.jobLocation || '', gender: order?.gender || '', ageRange: order?.ageRange || '',
+    experience: order?.experience || '', salary: order?.salary ?? '', foodAllowance: order?.foodAllowance ?? '', accommodation: order?.accommodation || '', transport: order?.transport || '', otherAllowances: order?.otherAllowances || '', contractYears: order?.contractYears ?? '',
+    workingHours: order?.workingHours || '', interviewMode: order?.interviewMode || '', interviewRequirements: order?.interviewRequirements || '', ratePerHead: order?.ratePerHead ?? '', revenueTrigger: order?.revenueTrigger || 'ARRIVED',
+    qvcFee: order?.qvcFee ?? '', visaFee: order?.visaFee ?? '', qvcPayer: order?.qvcPayer || '', visaPayer: order?.visaPayer || '', orderDate: iso(order?.orderDate), notes: order?.notes || '',
+  });
+  const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  const f = err?.fields || {};
+  const save = async () => {
+    setBusy(true); setErr(null);
+    const body = clean({ ...v, clientId: co?.id });
+    if (!fin) for (const k of ['ratePerHead', 'revenueTrigger', 'qvcFee', 'visaFee', 'qvcPayer', 'visaPayer']) delete body[k];
+    try { onSaved(order ? await api.put(`/orders/${order.id}`, body) : await api.post('/orders', body)); } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  const payers = [['', '—'], ['CLIENT', 'Client'], ['LEADS_GLOBAL', 'Leads Global'], ['CANDIDATE', 'Candidate']];
+  return (
+    <Modal wide open onClose={onClose} title={order ? `Edit ${order.code}` : 'New order'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save} disabled={!co}>Save</Button></>}>
+      <div className="flex flex-col gap-4">
+        {order ? <div className="text-sm"><span className="text-muted">Company:</span> <b>{co?.label}</b></div> : <Lookup label="Company (choose first)" required value={co} onChange={setCo} search={searchCompanies} error={f.clientId} />}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Input label="Trade / position" required className="col-span-2" value={v.trade} onChange={set('trade')} error={f.trade} />
+          <Input label="Quantity" type="number" min="1" required value={v.qty} onChange={set('qty')} error={f.qty} />
+          <CountrySelect label="Source country" required value={v.country} onChange={set('country')} error={f.country} />
+          {order && <Select label="Status" options={meta.data?.statuses || []} value={v.status} onChange={set('status')} />}
+          <Select label="Overseas agency" placeholder="—" options={(agencies.data || []).map((a) => [a.id, a.name])} value={v.agencyId} onChange={set('agencyId')} />
+          <Input label="Work country" value={v.workCountry} onChange={set('workCountry')} />
+          <Input label="Job location" value={v.jobLocation} onChange={set('jobLocation')} />
+          <Select label="Gender" placeholder="Any" options={['Male', 'Female']} value={v.gender} onChange={set('gender')} />
+          <Input label="Age range" placeholder="21-40" value={v.ageRange} onChange={set('ageRange')} />
+          <Input label="Experience" className="col-span-2" value={v.experience} onChange={set('experience')} />
+          <Input label="Salary (QAR)" type="number" min="0" value={v.salary} onChange={set('salary')} />
+          <Input label="Food allowance" type="number" min="0" value={v.foodAllowance} onChange={set('foodAllowance')} />
+          <Input label="Accommodation" value={v.accommodation} onChange={set('accommodation')} />
+          <Input label="Transport" value={v.transport} onChange={set('transport')} />
+          <Input label="Other allowances" value={v.otherAllowances} onChange={set('otherAllowances')} />
+          <Input label="Contract (years)" type="number" min="0" step="0.5" value={v.contractYears} onChange={set('contractYears')} />
+          <Input label="Working hours" value={v.workingHours} onChange={set('workingHours')} />
+          <Select label="Interview mode" placeholder="—" options={[['ONLINE', 'Online'], ['DIRECT', 'Direct (overseas)'], ['CV_ONLY', 'CV selection only']]} value={v.interviewMode} onChange={set('interviewMode')} />
+          <Input label="Order date" type="date" value={v.orderDate} onChange={set('orderDate')} />
+          <Textarea label="Interview requirements" className="col-span-2 md:col-span-4" value={v.interviewRequirements} onChange={set('interviewRequirements')} />
+        </div>
+        {fin && <div className="rounded-2xl border border-gold/30 bg-gold-l/40 p-3"><div className="mb-2 text-sm font-bold">Commercial (finance users only)</div><div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Input label="Rate per head (QAR)" type="number" min="0" value={v.ratePerHead} onChange={set('ratePerHead')} />
+          <Select label="Revenue earned when" options={[['SELECTED', 'Candidate selected'], ['ARRIVED', 'Candidate arrived'], ['DEPLOYED', 'Candidate deployed']]} value={v.revenueTrigger} onChange={set('revenueTrigger')} />
+          <Input label="QVC fee" type="number" min="0" value={v.qvcFee} onChange={set('qvcFee')} />
+          <Select label="QVC paid by" options={payers} value={v.qvcPayer} onChange={set('qvcPayer')} />
+          <Input label="Visa fee" type="number" min="0" value={v.visaFee} onChange={set('visaFee')} />
+          <Select label="Visa paid by" options={payers} value={v.visaPayer} onChange={set('visaPayer')} />
+        </div></div>}
+        <Textarea label="Notes" value={v.notes} onChange={set('notes')} />
+        <ErrorBox error={err} />
+      </div>
+    </Modal>
+  );
+}
+export { money };
