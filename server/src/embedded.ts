@@ -1,4 +1,5 @@
 /// <reference path="./types.d.ts" />
+import '../../src/lib/preview-demo'; // Vercel previews: demo database + demo-only secrets (must run first)
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 

@@ -76,7 +76,7 @@ export function blobRefs(field: string, max: number, mode: 'single' | 'array', l
 
 /** Removes temporary uploads older than a day (a browser that uploaded but never submitted the form). Daily cron job. */
 export async function sweepIncoming(olderThanMs = 86_400_000) {
-  if (env.UPLOAD_DRIVER !== 'blob') return 0;
+  if (env.UPLOAD_DRIVER !== 'blob' || process.env.VERCEL_ENV === 'preview') return 0;
   const b = await blob();
   let cursor: string | undefined; let removed = 0;
   do {

@@ -1,4 +1,5 @@
 import 'server-only';
+import '@/lib/preview-demo'; // Vercel previews: demo-only secrets when none are set
 import { createHmac } from 'node:crypto';
 import { C } from '@/lib/config';
 import { prisma } from '@/lib/db';

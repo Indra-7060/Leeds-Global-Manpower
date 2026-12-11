@@ -1,4 +1,5 @@
 import 'server-only';
+import '@/lib/preview-demo'; // Vercel previews: demo-only secrets when none are set
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
 
 /**
