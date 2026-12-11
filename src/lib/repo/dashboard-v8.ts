@@ -39,3 +39,11 @@ export async function overview(ws: Workspace, role: RoleId, userId: number) {
   return { ...base, money: { cash: V.round2(net('Cash')), qiib: V.round2(net('QIIB')), domesticDue: V.round2(domesticDue), placementOut: V.round2(placementOut), serviceUsd: V.round2(serviceOut('USD')), serviceQar: V.round2(serviceOut('QAR')), unallocated: V.round2(unalloc), pendingRefunds: refunds, pendingAllocations: allocs } };
 }
 export interface Money { cash: number; qiib: number; domesticDue: number; placementOut: number; serviceUsd: number; serviceQar: number; unallocated: number; pendingRefunds: number; pendingAllocations: number }
+
+/** "My work" on the dashboard: open tasks assigned to this user (every role sees only their own here). */
+export async function myWork(ws: Workspace, userId: number) {
+  const today = todayISO();
+  const tasks = await prisma.task.findMany({ where: { workspace: ws, status: 'Open', assigneeId: userId }, select: { id: true, code: true, title: true, dueDate: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], take: 200 });
+  const rows = tasks.map(t => ({ code: t.code, title: t.title, due: dateToISO(t.dueDate), state: V.taskState({ status: 'Open', dueDate: dateToISO(t.dueDate) }, today) }));
+  return { open: rows.length, overdue: rows.filter(r => ['Overdue', 'Escalate'].includes(r.state)).length, next: rows.slice(0, 5) };
+}

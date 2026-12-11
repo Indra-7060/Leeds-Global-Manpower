@@ -1,7 +1,7 @@
 import 'server-only';
 import { prisma } from '@/lib/db';
 import { can } from '@/lib/config';
-import { MODULES, LEVELS, LEVEL_LABEL, ROLES, buildMatrix, ceiling, modulesForEntity, rank, type Level, type Matrix, type Role } from '@/lib/access-config';
+import { MODULES, LEVELS, LEVEL_LABEL, ROLES, activityVisible, buildMatrix, ceiling, modulesForEntity, rank, type Level, type Matrix, type Role } from '@/lib/access-config';
 import { fail, log, type Actor, type Result } from './mutations';
 
 /** Level-wise access, read from the database (defaults from src/lib/access-config.ts where nothing is stored). */
@@ -9,6 +9,12 @@ export async function loadMatrix(role: Role): Promise<Matrix> {
   if (role === 'md') return buildMatrix('md');
   const rows = await prisma.roleAccess.findMany({ where: { role } });
   return buildMatrix(role, Object.fromEntries(rows.filter(r => (LEVELS as string[]).includes(r.level)).map(r => [r.module, r.level as Level])));
+}
+/** Filter for activity rows (dashboard, Reports → audit log, audit-log export): only rows about modules this role may open. */
+export async function activityFilter(role: Role, matrix?: Matrix) {
+  const m = matrix ?? await loadMatrix(role);
+  const opts = { seeAllTasks: can(role, 'tasks.assign'), seeMoney: can(role, 'finance.view') && m.finance !== 'none' };
+  return (row: { entity?: string | null; text?: string | null }) => activityVisible(role, m, row, opts);
 }
 export async function loadAllMatrices(): Promise<Record<Role, Matrix>> {
   const rows = await prisma.roleAccess.findMany();

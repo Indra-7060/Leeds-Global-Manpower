@@ -5,7 +5,7 @@ import { applyFilters, keywordReport, runReport } from '@/lib/domain/reports';
 import type { ReportResult } from '@/lib/domain/types';
 import { toCsv } from '@/lib/io/csv';
 import { toXlsx } from '@/lib/io/xlsx';
-import { accessError } from '@/lib/repo/access';
+import { accessError, activityFilter } from '@/lib/repo/access';
 import { loadState } from '@/lib/repo/state';
 import { V8_REPORTS } from '@/lib/repo/reports-v8';
 import { audit } from '@/lib/repo/mutations-v8';
@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
     res = { name: wanted, columns: out.columns, rows: applyFilters(out.rows, filters) };
   } else {
     const state = await loadState(ctx.ws);
+    state.activity = state.activity.filter(await activityFilter(ctx.user.role)); // audit log: only modules this role may open
     res = p.get('q') != null ? keywordReport(p.get('q') ?? '', state, ctx.user.role) : runReport(wanted, state, filters, ctx.user.role);
   }
   const division = p.get('division');

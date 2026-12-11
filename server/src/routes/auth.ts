@@ -11,10 +11,16 @@ import { badRequest, forbidden, unauthorized } from '../lib/errors';
 import { signAccessToken, randomToken, sha256 } from '../services/tokens';
 import { hashPassword, verifyPassword, burnTime, assertStrong } from '../services/passwords';
 import { audit } from '../services/audit';
+import { moduleMatrix } from '../lib/moduleAccess';
 
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
 
+/** publicUser plus, for the three original roles, the Managing Director's module matrix (the websites hide closed modules). */
+export async function userWithAccess(u: any) {
+  const access = await moduleMatrix(u.role);
+  return { ...publicUser(u), ...(access ? { access } : {}) };
+}
 export function publicUser(u: any) {
   return { id: u.id, name: u.name, email: u.email, username: u.username, role: u.role, roleLabel: ROLE_LABELS[u.role as keyof typeof ROLE_LABELS] ?? u.role,
     executiveNo: u.executiveNo, phone: u.phone, mustChangePassword: u.mustChangePassword, permissions: permissionsFor(u.role), canSwitchWorkspace: can(u.role, 'workspace.switch') };
@@ -63,7 +69,7 @@ export function authRouter(app: App) {
     const { accessToken } = await issue(req, res, user);
     req.user = user as any; req.appName = app; req.ws = env.DEFAULT_WORKSPACE;
     await audit(req, 'LOGIN', 'users', user.id, `${user.name} signed in to ${app}`);
-    res.json({ accessToken, user: publicUser(user) });
+    res.json({ accessToken, user: await userWithAccess(user) });
   });
 
   r.post('/refresh', async (req, res) => {
@@ -85,10 +91,10 @@ export function authRouter(app: App) {
     }
     // Claim the old token first (conditional update): of two simultaneous refreshes only one rotates it.
     const claimed = await prisma.refreshSession.updateMany({ where: { id: s.id, revokedAt: null }, data: { revokedAt: new Date() } });
-    if (!claimed.count) return res.json({ accessToken: signAccessToken(s.user, app), user: publicUser(s.user) });
+    if (!claimed.count) return res.json({ accessToken: signAccessToken(s.user, app), user: await userWithAccess(s.user) });
     const { session, accessToken } = await issue(req, res, s.user, s.family);
     await prisma.refreshSession.update({ where: { id: s.id }, data: { replacedBy: session.id } });
-    res.json({ accessToken, user: publicUser(s.user) });
+    res.json({ accessToken, user: await userWithAccess(s.user) });
   });
 
   r.post('/logout', async (req, res) => {
@@ -119,7 +125,7 @@ export function authRouter(app: App) {
   authed.use(requireAuth(app));
   authed.get('/me', async (req, res) => {
     const u = await prisma.user.findUnique({ where: { id: req.user.id } });
-    res.json({ user: publicUser(u), workspace: req.ws });
+    res.json({ user: await userWithAccess(u), workspace: req.ws });
   });
   authed.post('/change-password', async (req, res) => {
     const x = parse(z.object({ currentPassword: z.string().min(1, 'Required'), newPassword: z.string() }), req.body);

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth/dal';
 import { loadState } from '@/lib/repo/state';
+import { activityFilter } from '@/lib/repo/access';
 import { computeAlerts } from '@/lib/domain/alerts';
 import { runReport } from '@/lib/domain/reports';
 import { roleLabel } from '@/lib/config';
@@ -16,6 +17,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const { user, ws } = await requireUser();
   const { preview } = await searchParams;
   const s = await loadState(ws), alerts = computeAlerts(s);
+  s.activity = s.activity.filter(await activityFilter(user.role)); // audit log: only modules this role may open
   const pv = preview && PLANNED.some(p => p[0] === preview) ? runReport(preview, s, { today: todayISO() }, user.role) : null;
   return (
     <>

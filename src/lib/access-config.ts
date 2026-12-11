@@ -79,3 +79,30 @@ export function resolve(role: Role, m: Module, stored?: Level | null): Level {
 }
 export type Matrix = Record<string, Level>;
 export const buildMatrix = (role: Role, stored: Record<string, Level> = {}): Matrix => Object.fromEntries(MODULES.map(m => [m.id, resolve(role, m, stored[m.id])]));
+
+/**
+ * Activity feeds (dashboard "Recent activity", Reports → activity log, ERP dashboard) show a row only if the reader may open the
+ * module it is about. Entity names as written by the Next.js app (src/lib/repo) and by the ERP API (server/src).
+ */
+export const LOG_ENTITY_MODULE: Record<string, string> = {
+  clients: 'clients', visits: 'visits', demands: 'demands', orders: 'orders', agencies: 'agencies', allocations: 'agencies', agencyRecords: 'agencies',
+  candidates: 'candidates', documents: 'candidates', interviews: 'interviews', tickets: 'tickets', warranties: 'warranty', warranty: 'warranty',
+  servicefees: 'service_fees', domestic: 'domestic', refunds: 'domestic_payments', vacancies: 'corporate', placements: 'corporate', tasks: 'tasks',
+  contracts: 'contracts', finance: 'finance', credentials: 'vault', import: 'import', cvInbox: 'cv_inbox', cv_inbox: 'cv_inbox',
+};
+/** Rows about who may do what (access matrix, user accounts): Managing Director and Admin Manager only. */
+const ADMIN_ENTITIES = ['access', 'users'];
+/** Some rows of open modules carry amounts (domestic fee agreements and payments, placement fees and receipts). */
+const MONEY_TEXT = /\b(QAR|USD|INR|NPR|BDT|PHP|LKR)\s?-?\d|fee agreement|placement fee|service-charge|allocation of|\breceived\b.*\breceipt\b/i;
+export function activityVisible(role: Role, matrix: Matrix, row: { entity?: string | null; text?: string | null }, opts: { seeAllTasks: boolean; seeMoney: boolean }): boolean {
+  if (role === 'md') return true;
+  const entity = row.entity ?? '';
+  if (ADMIN_ENTITIES.includes(entity)) return role === 'nitija';
+  const mod = LOG_ENTITY_MODULE[entity];
+  if (mod && (matrix[mod] ?? 'none') === 'none') return false;
+  if (entity === 'tasks' && !opts.seeAllTasks) return false;
+  if (!opts.seeMoney && MONEY_TEXT.test(row.text ?? '')) return false;
+  // export audit rows name the report: hide exports of money / contract reports from roles that may not run them
+  if (entity === 'export' && !opts.seeMoney && /finance|payment|fee|refund|contract|service charge|receivable|allocation/i.test(row.text ?? '')) return false;
+  return true;
+}
