@@ -32,7 +32,11 @@ const HOP = ['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'host',
 
 /** Forwards one request to the embedded Express app and returns its response (streamed). */
 export async function forward(req: Request): Promise<Response> {
-  const base = await api();
+  let base: string;
+  try { base = await api(); } catch (e) {
+    console.error('CRM/ERP API not started:', (e as Error).message); // details (names only, never values) are in the function log
+    return Response.json({ error: { code: 'NOT_CONFIGURED', message: 'The CRM/ERP service is not available right now. Please contact the administrator.' } }, { status: 503 });
+  }
   const url = new URL(req.url);
   const headers = new Headers(req.headers);
   for (const h of HOP) headers.delete(h);
