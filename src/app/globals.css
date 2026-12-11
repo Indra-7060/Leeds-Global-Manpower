@@ -169,6 +169,10 @@ label{font-size:12px;color:var(--ink-2);font-weight:700;display:block;margin-bot
 .v6-tools{background:var(--surface);border-radius:var(--radius);padding:18px 20px;margin:0 0 20px;box-shadow:var(--shadow)}
 .v6-tools .v6-filter{display:flex;gap:9px;flex-wrap:wrap;margin:13px 0}
 .v6-tools select{min-width:130px;flex:1;max-width:220px;padding:9px 14px;border:0;border-radius:999px;background:var(--surface-2);color:var(--ink)}
+/* Dropdown arrow: one drawn chevron for every select, kept inside the border with room for the text (the browser arrow sat 4–8px from the edge).
+   Listed after the rules that set `background` (form field, error state, report toolbar) so their colour stays and only the arrow is added. */
+select.input,.field.err select.input,.v6-tools select{-webkit-appearance:none;appearance:none;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236c7c7f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 15px center;background-size:12px 8px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+select.input:disabled{cursor:not-allowed;opacity:.6}
 .v6-tools button{border:0;border-radius:999px;padding:10px 16px;background:var(--primary);color:#fff;font-weight:700;cursor:pointer;font:inherit;font-weight:700;font-size:13px}
 .v6-tools button.secondary{background:var(--primary-l);color:var(--primary-d)}
 .v6-tools small{color:var(--muted);display:block;margin-top:9px}
