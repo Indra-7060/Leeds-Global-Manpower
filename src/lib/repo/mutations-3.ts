@@ -7,6 +7,8 @@ import { canonicalCountry, looksLikeSecret } from '@/lib/domain/rules';
 import { norm } from '@/lib/util';
 import { d, fail, findClient, log, type Actor, type Result } from './mutations';
 import { clearWorkspaceData, seedDemoWorkspace } from './seed';
+import { accessError } from './access';
+import type { Role } from '@/lib/access-config';
 
 const NO_FINANCE = 'Finance is restricted to the Managing Director and Admin Manager.';
 const NO_CLIENT = 'Client not found — add it under Client CRM first.';
@@ -94,18 +96,28 @@ export async function addCvItems(a: Actor, items: CvItemInput[]): Promise<{ adde
   });
   return { added, skipped };
 }
+// CV Intake writes are checked here as well as in the server actions, against the Roles & Access matrix (module cv_inbox):
+// changing a status needs "edit", deleting needs "full". Only successful changes are written to the audit log.
 export async function setCvStatus(a: Actor, id: number, status: string): Promise<Result> {
+  const denied = await accessError(a.role as Role, { module: 'cv_inbox' }, 'edit'); if (denied) return fail({ _: denied });
   if (!C.cvStatuses.includes(status)) return fail({ _: 'Unknown status.' });
-  const row = await prisma.cvIntakeItem.findFirst({ where: { id, workspace: a.workspace } });
-  if (!row) return fail({ _: 'Record not found.' });
-  await prisma.cvIntakeItem.update({ where: { id }, data: { status } });
-  return { ok: true };
+  return prisma.$transaction(async tx => {
+    const row = await tx.cvIntakeItem.findFirst({ where: { id, workspace: a.workspace } });
+    if (!row) return fail({ _: 'Record not found.' });
+    await tx.cvIntakeItem.update({ where: { id }, data: { status } });
+    await log(tx, a, 'cvInbox', `CV-${id}`, row.client, `CV intake status changed: ${row.filename} (CV-${id}) ${row.status} → ${status}`);
+    return { ok: true } as Result;
+  });
 }
 export async function deleteCvItem(a: Actor, id: number): Promise<Result> {
-  const row = await prisma.cvIntakeItem.findFirst({ where: { id, workspace: a.workspace } });
-  if (!row) return fail({ _: 'Record not found.' });
-  await prisma.cvIntakeItem.delete({ where: { id } });
-  return { ok: true };
+  const denied = await accessError(a.role as Role, { module: 'cv_inbox' }, 'full'); if (denied) return fail({ _: denied });
+  return prisma.$transaction(async tx => {
+    const row = await tx.cvIntakeItem.findFirst({ where: { id, workspace: a.workspace } });
+    if (!row) return fail({ _: 'Record not found.' });
+    await tx.cvIntakeItem.delete({ where: { id } });
+    await log(tx, a, 'cvInbox', `CV-${id}`, row.client, `CV intake record deleted: ${row.filename} (CV-${id}, status ${row.status})`);
+    return { ok: true } as Result;
+  });
 }
 
 // ───────────── users ─────────────

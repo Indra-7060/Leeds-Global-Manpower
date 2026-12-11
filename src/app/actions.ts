@@ -93,9 +93,11 @@ export async function clearFinanceAction(): Promise<FormState> {
   const res = await R3.clearFinance(await actorOf()); if (res.ok) refresh(); return toState(res, 'Finance entries cleared');
 }
 export async function setCvStatusAction(id: number, status: string): Promise<FormState> {
+  { const { user } = await requireUser(); const d = await guard(user.role, { module: 'cv_inbox' }, 'edit'); if (d) return d; }
   const res = await R3.setCvStatus(await actorOf(), id, status); if (res.ok) refresh(); return toState(res, 'Updated');
 }
 export async function deleteCvAction(id: number): Promise<FormState> {
+  { const { user } = await requireUser(); const d = await guard(user.role, { module: 'cv_inbox' }, 'full'); if (d) return d; }
   const res = await R3.deleteCvItem(await actorOf(), id); if (res.ok) refresh(); return toState(res, 'Deleted');
 }
 export async function resetDemoAction(): Promise<FormState> {
