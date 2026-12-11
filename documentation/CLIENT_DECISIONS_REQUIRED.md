@@ -1,6 +1,6 @@
 # Client decisions required — Leeds Global Manpower CRM + Recruitment ERP
 
-> Prepared 2026-12-11 during the final release-readiness testing on branch `development` (HEAD `010fb34` + uncommitted changes).
+> Prepared 2026-12-11 during the final release-readiness testing on branch `development` (changes since committed locally as `adf861b`).
 > Nothing in this list has been decided by the developer. Where the system already behaves in a particular way, that behaviour is
 > described as **current implementation**; it is not a confirmed business rule until the client says so.
 > Source list: `FINAL_CLIENT_REQUIREMENTS_AUDIT.md` §N.3 (22 items) plus 4 items found during this round (#23–#26).

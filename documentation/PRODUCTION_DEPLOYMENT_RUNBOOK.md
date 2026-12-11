@@ -51,11 +51,15 @@ Template: `server/.env.example`. All values come from the host's secret store.
 ## 4. Order of release (each line is a separate approval)
 
 1. **[APPROVAL] Client decisions** that block production: #20 hosting / domain, #19 executive identities (`CLIENT_DECISIONS_REQUIRED.md`).
-2. **[APPROVAL] Commit** the reviewed working tree on `development` (attribution as agreed).
+2. ~~**[APPROVAL] Commit** the reviewed working tree on `development`.~~ **Done:** `adf861b` (local, not pushed). Pushing
+   `development` is a separate approval.
 3. **[APPROVAL] Gate 1 — database:** backup, restore test, fingerprint, `prisma migrate deploy` (`PRODUCTION_MIGRATION_REVIEW.md` §4). Needed by both the Next.js release and the API.
 4. **[APPROVAL] Gate 2 — merge** `development` → `main`.
 5. **[APPROVAL] Gate 3 — Vercel production deploy** of Next.js (`VERCEL_DEPLOYMENT_GUIDE.md` §4).
-6. **[APPROVAL] Provision the API host:** Node 20+, persistent volume for `UPLOAD_DIR`, process manager (systemd / PM2 / platform service) running `npm run start` in `server/` (not the dev watcher), and health check `GET /api/health`.
+6. **[APPROVAL] Provision the API host:** Node 20.19+ (`server/package.json` engines), persistent volume for `UPLOAD_DIR`, process manager (systemd / PM2 / platform service) running `npm run start` in `server/` (not the dev watcher), and health check `GET /api/health`.
+   The API imports the root Prisma client (`src/generated/prisma`) and `src/lib`, so the host needs **the whole repository**: run
+   `npm ci` at the root (its `postinstall` runs `prisma generate`) and `npm ci` in `server/`. `npm run start` runs `tsx`, a
+   dev dependency of `server/`: do not install with `--omit=dev` (or move `tsx` to dependencies in a reviewed change).
 7. **[APPROVAL] Set the API variables** (§3) in the host's secret store; copy `DATA_KEY` / `SESSION_SECRET` from Vercel without displaying them.
 8. **Build the websites:**
 

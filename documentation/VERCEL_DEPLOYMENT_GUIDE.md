@@ -1,7 +1,8 @@
 # Vercel deployment guide and release procedure
 
-> **Status (2026-12-10):** `development` is pushed to GitHub (`e8bc797` + release-preparation commit). **Nothing is merged into
-> `main`, nothing is deployed, the production database is untouched**, and no Vercel setting or environment variable was changed.
+> **Status (2026-12-11):** `origin/development` is at `ccb853c` (release-preparation commit). Three later commits are local only,
+> not pushed: `d434002`, `010fb34`, `adf861b` (release candidate). **Nothing is merged into `main`, nothing is deployed, the
+> production database is untouched**, and no Vercel setting or environment variable was changed.
 > Phase 1 = the Next.js website only. The Express API and the Marketing CRM / Recruitment ERP websites are a later phase (section 6).
 
 ## 1. Verified configuration
@@ -29,8 +30,9 @@ Settings → GitHub Apps → Vercel → repository access). If it still exists a
 4. Rule: never add `DATABASE_URL` / `DATA_KEY` / `SESSION_SECRET` to the Preview scope. A preview database, if ever wanted, must be a separate database.
 
 ## 3. What this release changes for the live site
-Full diff `main` → working tree on 2026-12-11 (including the uncommitted review changes): 263 files; recount at Gate 2. Vercel builds only the Next.js app: 36 files in `src/`, `prisma/`, `package.json`,
-`tsconfig.json`, `vercel.json`, 5 unused template images removed from `public/`. `server/`, `apps/`, `tests/`, `documentation/`
+Full diff `origin/main` (`a8a7b18`) → `adf861b` on 2026-12-11: 280 files (226 added, 48 modified, 6 deleted), 19 commits; recount at Gate 2. Vercel builds only the Next.js app: 51 changed files in `src/` (43: 3 added, 39 modified, 1 deleted),
+`prisma/` (5: the 4 new migrations + `schema.prisma`), `package.json`, `tsconfig.json` and `vercel.json`, plus `package-lock.json`
+(`zod` removed from the root), **52 in total**; 5 unused template images removed from `public/`. `server/`, `apps/`, `tests/`, `documentation/`
 are in the repository but are not built or served by Vercel.
 
 | # | Change visible to users | Effect on today's production data |

@@ -1,7 +1,9 @@
 # Final release-readiness report — Leeds Global Manpower CRM + Recruitment ERP (2026-12-11)
 
-Branch `development`, HEAD `010fb34` (2 ahead of `origin/development`), plus **50 uncommitted files**: 37 from the G1–G9 round
-and 13 from this round. Nothing was committed, pushed, merged or deployed. The production site and database were not touched.
+Branch `development`. The **50 files** reviewed in this round (37 from the G1–G9 round and 13 from this round) were committed
+locally as `adf861b` ("Final CRM ERP testing and release readiness fixes"), with the owner's approval. `development` is now 3 commits
+ahead of `origin/development` (`d434002`, `010fb34`, `adf861b`) and 19 ahead of `origin/main`. Nothing was pushed, merged or
+deployed. The production site and database were not touched.
 
 Details are in these companion documents:
 - `FINAL_TEST_EXECUTION_REPORT.md`
@@ -16,7 +18,7 @@ Details are in these companion documents:
 |---|---|---|
 | **LOCAL TESTING COMPLETE** | **Yes** | — |
 | **CLIENT ACCEPTANCE READY** | **Not yet**: the software is demo-ready on the developer's machine (demo workspace) | Client decisions marked *Acceptance* (#1, #5, #7, #16, #23, and #15 if old data is needed on day 1); a rehearsed demo |
-| **PRODUCTION DEPLOYMENT READY** | **No** | Hosting + domain (#20), real executive identities (#19), commit / Gate 1–3 approvals, API host provisioning (runbook §4) |
+| **PRODUCTION DEPLOYMENT READY** | **No** | Hosting + domain (#20), real executive identities (#19), push of `development` / Gate 1–3 approvals, API host provisioning (runbook §4) |
 
 ## 2. Status classification
 
@@ -58,7 +60,8 @@ Details are in these companion documents:
 4. **Tracker may skip steps (#16).** The current behaviour is V4's; the client should confirm it.
 
 ## 5. Next steps needing the owner's approval (in order)
-1. Review the 50-file working tree, then approve **one local commit** on `development`.
+1. ~~Review the 50-file working tree, then approve **one local commit** on `development`.~~ **Done:** committed as `adf861b`
+   (2026-12-11; 40 modified + 10 new files; not pushed).
 2. Client decisions #19 and #20 (and the acceptance items).
 3. Gate 1 (backup + migration), Gate 2 (merge), Gate 3 (Vercel deploy): `VERCEL_DEPLOYMENT_GUIDE.md` §4.
 4. Provision the API host and deploy the CRM / ERP: `PRODUCTION_DEPLOYMENT_RUNBOOK.md` §4.

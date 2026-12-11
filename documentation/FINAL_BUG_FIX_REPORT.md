@@ -1,7 +1,7 @@
 # Final bug-fix report — release-readiness testing 2026-12-11
 
-Branch `development`, HEAD `010fb34`. All fixes below are **uncommitted** working-tree changes kept for review. Nothing was
-committed, pushed, merged or deployed. All tests ran against the local MySQL (port 3307) in the **demo** workspace with
+Branch `development`. All fixes below were reviewed and committed locally in `adf861b` ("Final CRM ERP testing and release
+readiness fixes", on top of `010fb34`), with the owner's approval. Nothing was pushed, merged or deployed. All tests ran against the local MySQL (port 3307) in the **demo** workspace with
 temporary `rt-*` accounts; the production site and database were not touched.
 
 ## Bugs found and fixed
@@ -102,7 +102,8 @@ temporary `rt-*` accounts; the production site and database were not touched.
   - 110 → corrected to 10 + 4 Helper → title "10 × Mason, 4 × Helper";
   - after a hand-typed title, a further report edit keeps it.
 - **Retest:** see `FINAL_TEST_EXECUTION_REPORT.md` §3.
-- **Note:** the test lead LD-1001 (demo, transferred) keeps its stale title. It is frozen with recruitment and is removed in the cleanup.
+- **Note:** the test lead LD-1001 (demo, transferred) keeps its stale title. It was frozen with recruitment and was removed in the cleanup (`FINAL_TEST_EXECUTION_REPORT.md` §10; re-checked in the local
+  database after the commit: no LD-1001, no lead conversion and no ORD-1006 remain).
 
 ## Problems found and *not* changed (documented)
 

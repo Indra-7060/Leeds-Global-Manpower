@@ -24,7 +24,7 @@ All migrations are in `prisma/migrations/`, provider MySQL. Production is TiDB C
 - `git diff origin/main -- prisma/migrations` shows **only additions**: migrations 1–5 are byte-identical to `main`, so their checksums in production's `_prisma_migrations` still match.
 - The sha256 of migration 6 matches the value recorded in `RELEASE_MIGRATIONS.md`.
 
-## 2. Mechanical safety scan (re-run 2026-12-11 on the working tree)
+## 2. Mechanical safety scan (re-run 2026-12-11; migrations and schema unchanged in commit `adf861b`)
 
 | Check | Result |
 |---|---|
@@ -45,10 +45,10 @@ So the live site keeps working between the migration and the deployment, and rol
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| TiDB-specific incompatibility in a statement form | Low: the same statement forms (CREATE TABLE, ADD COLUMN, FK, index) were applied to production by migrations 1–5 | Restore the backup into a scratch TiDB database and run `migrate deploy` there first (guide §4, restore test) |
+| TiDB-specific incompatibility in a statement form | Low: the same statement forms (CREATE TABLE, ADD COLUMN, FK, index) were applied to production by migrations 1–5 | The guide's restore test (§4.5) loads the dump into **local MySQL 8.4**: it proves the backup is usable, not TiDB compatibility. Optional extra step (separate approval: it creates a new instance): restore the dump into a scratch TiDB Starter instance and run `migrate deploy` there first |
 | Request-Unit quota exhausted during backup + migration (Starter plan, spending limit 0) | Medium at month end | RU budget go / no-go formula in the guide §4.1; run early in the month |
 | Partial apply (connection lost mid-migration) | Low | Prisma records each migration separately; re-running `migrate deploy` continues. If a migration is marked failed: `prisma migrate resolve` after inspection, **never** `migrate reset` |
-| Wrong database targeted | Low, high impact | Commands below read `DATABASE_URL` from a file the operator fills in; the guide's step 4.0 checks branch / commit; `migrate status` is run first and must list exactly migrations 6–9 as pending |
+| Wrong database targeted | Low, high impact | Commands below take `DATABASE_URL` from a hidden `read -rs` prompt (never a file or the command line); the guide's step 4.0 checks branch / commit; `migrate status` is run first and must list exactly migrations 6–9 as pending |
 | Storage growth (new tables, `stored_files` blobs) vs the 5 GiB Starter limit | Low now | Watch row storage in the console after go-live |
 | Express API started against production before the migration | n/a | The API is not deployed (decision #20); deploy order below |
 
@@ -80,7 +80,8 @@ is entered hidden and never typed on the command line or printed.
    npx prisma migrate status
    ```
 
-4. **Fingerprint before:**
+4. **Fingerprints** (two different files, as in the guide): `prod-snapshot-1.json` is taken with the backup (guide §4.4) and
+   compared with the local restore (§4.5); `prod-before-migration.json` is taken right before the migration (§4.8 step 3):
 
    ```bash
    npx tsx scripts/release/db-fingerprint.mts snapshot /Volumes/LGMRelease/prod-before-migration.json
@@ -118,7 +119,11 @@ password* in the Connect dialog: it breaks the live site.
 ## 5. Rollback
 
 - **Application:** redeploy the previous Vercel deployment. Rollback needs no database change, because the migrations are additive and the old code runs on the new schema (rehearsed).
-- **Database:** restore `prod-before-migration.sql` only if data was damaged, which the additive migrations cannot do. A restore loses anything entered after the backup, so it needs a separate approval.
+- **Database:** only if data was damaged, which the additive migrations cannot do. The backup is the dump
+  `/Volumes/LGMRelease/lgm-prod-dump.sql` (or `lgm-prod-dump-2.sql` if a fresh dump was taken before the migration, guide §4.8);
+  `prod-before-migration.json` is a fingerprint (counts and hashes), **not** a backup and cannot be restored. The dump is restored
+  into a **new** database or instance and checked with the fingerprint first (guide §4.9); switching the live site to it is a
+  Vercel environment change. A restore loses anything entered after the backup, so each step needs a separate approval.
 
 ## 6. Not to run (destructive; refused in this audit)
 

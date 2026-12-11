@@ -2,9 +2,10 @@
 
 **Environment**
 - Code:
-  - branch `development`, HEAD `010fb34`;
-  - the uncommitted G1–G9 changes;
-  - this round's fixes (B1–B5).
+  - branch `development`: HEAD `010fb34` plus the G1–G9 changes and this round's fixes (B1–B5), all since committed together as
+    `adf861b` (not pushed);
+  - re-run on the committed `adf861b`: API 361 / 361, unit 94 / 94, typechecks, lint, Prisma validate / status / diff all
+    unchanged (§9), plus a Next.js production build from a clean checkout (43 pages; see §9).
 - Servers, all local:
   - Next.js on :3000;
   - Express API on :4000;
@@ -143,6 +144,7 @@ CRM `/team` correctly shows "No access" for the executive at every width (expect
 | ESLint | 0 |
 | Vite builds ERP / CRM | OK |
 | Prisma validate / status / diff | OK / up to date / no difference |
+| Next.js production build (clean checkout of `adf861b`, `npm ci`, `npm run build`) | OK, 43 pages. The build needs `DATABASE_URL` to be **set** (unchanged from `main`; Vercel Production provides it) but does not connect: it was run with a dummy, unreachable address |
 
 ## 10. Cleanup (demo workspace, test-created records only)
 

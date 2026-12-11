@@ -585,7 +585,7 @@ UI-V4 demo records DL-1004 (74), DW-004 (81), CT-1004 (75), TK-1004 (75) are unc
 
 No new migrations in this round (the session version needs no column). All existing migrations were applied from scratch to a fresh local database (`lgm_nxcheck_test`) successfully. The production database still needs the additive migrations from the earlier `development` commits — see the deployment guide; this requires a backup and explicit approval.
 
-## N. Release-readiness review (2026-12-11, after commit `010fb34`; changes uncommitted on `development`)
+## N. Release-readiness review (2026-12-11, after commit `010fb34`; changes since committed locally as `adf861b` on `development`, not pushed)
 
 Scope: permission gaps G1–G9, CRM / ERP workflow verification, security regression, database / TiDB and hosting review, client
 demo preparation. Nothing was pushed, merged or deployed; production was not accessed. Labels used below: **confirmed** = written
