@@ -1,13 +1,22 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import multer from 'multer';
+import type { RequestHandler } from 'express';
 import { fileTypeFromBuffer } from 'file-type';
 import { prisma, type Tx } from '../db';
 import { env } from '../env';
 import { storage } from './storage';
 import { badRequest } from '../lib/errors';
+import { blobRefs } from './blobUploads';
 
-export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: env.MAX_UPLOAD_MB * 1024 * 1024, files: 10 } });
+const parser = multer({ storage: multer.memoryStorage(), limits: { fileSize: env.MAX_UPLOAD_MB * 1024 * 1024, files: 10 } });
+/** multer (file in the request) followed by blobRefs (file uploaded to Vercel Blob first) — routes get req.file / req.files either way. */
+const both = (first: RequestHandler, then: RequestHandler): RequestHandler => (req, res, next) =>
+  first(req, res, (err?: unknown) => (err ? next(err) : then(req, res, next)));
+export const upload = {
+  single: (field: string) => both(parser.single(field), blobRefs(field, 1, 'single')),
+  array: (field: string, max: number) => both(parser.array(field, max), blobRefs(field, max, 'array')),
+};
 
 // The real content type is detected from the file's bytes (magic numbers), not trusted from its name.
 const KINDS: Record<string, Record<string, string>> = {

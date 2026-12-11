@@ -15,6 +15,7 @@ import { emitApp } from '../../services/sockets';
 import { archivedByName } from '../../services/archive';
 import { nextCode } from '../../services/numbering';
 import { addContractVersion, readContractVersion, uploadLimitMB, UPLOAD_EXTENSIONS, zipContracts } from '../../services/contractStore';
+import { blobRefs } from '../../services/blobUploads';
 
 /**
  * Contract library (V8 §3). Mirrors the Next.js app: src/app/(app)/contracts/page.tsx, saveContract (repo/mutations-v8.ts),
@@ -264,7 +265,7 @@ const single = (req: Request, res: Response, next: NextFunction) => upload.singl
   if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') return next(badRequest(`File is larger than ${uploadLimitMB()} MB.`));
   next(err);
 });
-r.post('/:id/versions', manage, single, async (req, res) => {
+r.post('/:id/versions', manage, single, blobRefs('file', 1, 'single', uploadLimitMB() * 1024 * 1024 + 1), async (req, res) => {
   const c = await findContract(req);
   if (!req.file) throw badRequest('Choose a contract and a file.');
   const note = parse(z.object({ note: optStr(300) }), req.body).note ?? '';

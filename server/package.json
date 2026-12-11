@@ -16,6 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "argon2": "^0.45.2",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",

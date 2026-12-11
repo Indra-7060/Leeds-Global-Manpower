@@ -15,6 +15,8 @@ const schema = z.object({
   /** Workspace used for users who may not switch ("live" in production; existing Next.js data model). */
   DEFAULT_WORKSPACE: z.enum(['demo', 'live']).default('live'),
   UPLOAD_DIR: z.string().default('./uploads'),
+  /** Where uploads (visiting cards, CVs, documents) are kept: local disk, or private Vercel Blob storage (needs BLOB_READ_WRITE_TOKEN). */
+  UPLOAD_DRIVER: z.preprocess(blank, z.enum(['disk', 'blob']).default('disk')),
   MAX_UPLOAD_MB: z.coerce.number().default(10),
   TRUST_PROXY: z.string().optional(),
   IMAP_HOST: z.string().default(''),
@@ -33,10 +35,20 @@ const schema = z.object({
 
 const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
+  const lines = parsed.error.issues.map((i) => ` - ${i.path.join('.')}: ${i.message}`); // names and rules only, never values
+  // Inside the Next.js app on Vercel the API runs embedded (LGM_API_EMBEDDED): fail the request, never the whole process.
+  if (process.env.LGM_API_EMBEDDED) throw new Error(`Invalid CRM/ERP API configuration:\n${lines.join('\n')}`);
   console.error('Invalid environment configuration:');
-  for (const i of parsed.error.issues) console.error(` - ${i.path.join('.')}: ${i.message}`);
+  for (const l of lines) console.error(l);
   process.exit(1);
 }
 export const env = parsed.data;
-export const corsOrigins = env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
+/**
+ * Allowed browser origins. On Vercel the CRM and ERP websites are served by the same deployment as the API (/crm, /erp), so
+ * that deployment's own addresses are added from Vercel's system variables (production domain, branch and deployment URL).
+ */
+export const corsOrigins = [...new Set([
+  ...env.CORS_ORIGINS.split(','),
+  ...['VERCEL_PROJECT_PRODUCTION_URL', 'VERCEL_BRANCH_URL', 'VERCEL_URL'].map((k) => (process.env[k] ? `https://${process.env[k]}` : '')),
+].map((s) => s.trim()).filter(Boolean))];
 export const imapConfigured = Boolean(env.IMAP_HOST && env.IMAP_USER && env.IMAP_PASSWORD);
