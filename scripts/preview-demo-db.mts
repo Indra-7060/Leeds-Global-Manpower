@@ -17,7 +17,7 @@ const DEMO_HASH = '$2b$12$V.3IAOBW7g/ExPY7nCGIt.YumQiF2PzbFMF/pDlu1Vb0desBKFNim'
 
 async function main() {
   if (!isPreviewDemo()) { console.log('preview-demo-db: not a Vercel preview — skipped'); return; }
-  if (!process.env.DATABASE_URL) { console.warn('preview-demo-db: DATABASE_URL is not set for Preview — demo database not prepared'); return; }
+  if (!process.env.DATABASE_URL) { throw new Error('set DEMO_DATABASE_URL (Preview environment) — the demo database server'); }
   const cfg = poolConfig(1);
   if (cfg.database !== DEMO_DB) throw new Error('preview-demo-db: refusing — not the demo database');
   const { database: _db, connectionLimit: _l, acquireTimeout: _a, minimumIdle: _m, ...conn } = cfg;

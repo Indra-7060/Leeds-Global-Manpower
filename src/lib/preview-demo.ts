@@ -1,6 +1,7 @@
 /**
  * Vercel PREVIEW deployments = client demo. Never the production database.
  *
+ * Database server for previews: DEMO_DATABASE_URL (Preview-scoped variable), else DATABASE_URL.
  * When VERCEL_ENV is "preview" every database connection (Next.js app, CRM/ERP API, build scripts) goes to the separate
  * demo database DEMO_DB on the same server, whatever database DATABASE_URL names — so a preview can never read or write
  * the production database. The demo database is created, migrated and filled with fictional sample data at build time
@@ -17,6 +18,9 @@ let applied = false;
 export function applyPreviewDemoEnv() {
   if (applied || !isPreviewDemo()) return;
   applied = true;
+  // Previews take their database server from DEMO_DATABASE_URL (Vercel allows only one DATABASE_URL, kept for Production);
+  // the database name in it is ignored — the connection always goes to DEMO_DB (src/lib/db-config.ts).
+  if (process.env.DEMO_DATABASE_URL) process.env.DATABASE_URL = process.env.DEMO_DATABASE_URL;
   const seed = process.env.DATABASE_URL;
   if (!seed) return; // nothing to derive from; the normal "not configured" errors appear
   const derive = (name: string) => createHmac('sha256', seed).update(`lgm-preview-demo:${name}`).digest();
