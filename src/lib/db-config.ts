@@ -3,7 +3,10 @@
  * Shared by the app (src/lib/db.ts) and the command-line scripts (seed, set-password) so they all use TLS the same way.
  * No 'server-only' import on purpose: the scripts run outside Next.js.
  */
-const wantsTls = (u: URL) => ['ssl', 'tls'].some(k => ['true', '1', 'required'].includes((u.searchParams.get(k) ?? '').toLowerCase())) || !!u.searchParams.get('sslaccept') || /require|verify/i.test(u.searchParams.get('sslmode') ?? '');
+// TiDB Cloud refuses unencrypted connections ("insecure transport are prohibited"), so its hosts always get TLS,
+// whatever TLS spelling the URL uses (or none, e.g. the console's mysql2 form ?ssl={"rejectUnauthorized":true}).
+const isTiDBCloud = (u: URL) => /\.tidbcloud\.com$/i.test(u.hostname);
+const wantsTls = (u: URL) => isTiDBCloud(u) || ['ssl', 'tls'].some(k => ['true', '1', 'required'].includes((u.searchParams.get(k) ?? '').toLowerCase())) || !!u.searchParams.get('sslaccept') || /require|verify/i.test(u.searchParams.get('sslmode') ?? '');
 
 export function poolConfig(connectionLimit?: number) {
   const raw = process.env.DATABASE_URL;
