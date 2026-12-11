@@ -131,15 +131,21 @@ async function applyReport(tx: Tx, req: any, visit: any, x: Report, extra: Recor
   if (wantsLead && !existingLead) {
     if (!reqs.length) throw badRequest('Add at least one manpower requirement to create a lead', { requirements: 'Required for a lead' });
     const code = await nextCode(tx, req.ws, 'lead', 'LD', (c) => tx.lead.findUnique({ where: { workspace_code: { workspace: req.ws, code: c } } }));
-    lead = await tx.lead.create({ data: { workspace: req.ws, code, clientId: visit.clientId, visitId: visit.id, executiveId: userId, title: reqs.map((q) => `${q.quantity} × ${q.trade}`).join(', ').slice(0, 190), notes: x.discussion ?? null } });
+    lead = await tx.lead.create({ data: { workspace: req.ws, code, clientId: visit.clientId, visitId: visit.id, executiveId: userId, title: leadTitle(reqs), notes: x.discussion ?? null } });
     await tx.leadTransferEvent.create({ data: { leadId: lead.id, action: 'CREATED', status: 'OK', message: `Created from visit #${visit.id}`, userId: req.user.id } });
   }
   if (x.requirements !== undefined && !frozen) {
+    const before = existingLead ? await tx.leadRequirement.findMany({ where: { visitId: visit.id, orderId: null }, orderBy: { id: 'asc' } }) : [];
     await tx.leadRequirement.deleteMany({ where: { visitId: visit.id, orderId: null } });
     for (const q of reqs) await tx.leadRequirement.create({ data: { ...reqData(q), workspace: req.ws, clientId: visit.clientId, visitId: visit.id, leadId: lead?.id ?? existingLead?.id ?? null } });
+    // The lead title was generated from the requirements ("10 × Mason"): keep it in step when the report is corrected.
+    // A title typed by hand on the lead (no longer equal to the generated one) is left alone.
+    if (existingLead && reqs.length && existingLead.title === leadTitle(before)) await tx.lead.update({ where: { id: existingLead.id }, data: { title: leadTitle(reqs) } });
   }
   return { visit: updated, lead };
 }
+/** Lead title generated from its manpower requirements, e.g. "10 × Mason, 5 × Helper". */
+const leadTitle = (reqs: { quantity: number; trade: string }[]) => reqs.map((q) => `${q.quantity} × ${q.trade}`).join(', ').slice(0, 190);
 async function afterLead(req: any, lead: any, companyName: string) {
   if (!lead) return;
   await audit(req, 'LEAD_CREATED', 'leads', lead.id, `Lead ${lead.code} created for ${companyName}`, { code: lead.code, client: companyName });

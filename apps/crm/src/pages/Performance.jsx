@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button, Card, CardBody, DataTable, ErrorBox, Input, PageHeader, Stat, todayQatar, useAuth, useLoad, useToast } from '@lgm/shared';
 import { api } from '../api';
+// columns that come from visit and follow-up records
+const VISIT_KEYS = ['visits', 'companies', 'avgVisitMinutes', 'interested', 'ordersConfirmed', 'followUpsDone', 'followUpsOverdue'];
 
 export default function Performance() {
   const toast = useToast(); const { can } = useAuth();
@@ -8,6 +10,7 @@ export default function Performance() {
   const qs = new URLSearchParams(q).toString();
   const d = useLoad(() => api.get(`/insights/performance?${qs}`), [qs]);
   const rows = d.data?.rows || [];
+  const vh = !!d.data?.visitsHidden; // the MD closed "Visits & Follow-ups" for this role
   const sum = (k) => rows.reduce((s, r) => s + (r[k] || 0), 0);
   const preset = (days) => { const t = new Date(`${todayQatar()}T00:00:00Z`); const f = new Date(t); f.setUTCDate(f.getUTCDate() - days + 1); setQ({ from: f.toISOString().slice(0, 10), to: todayQatar() }); };
   return (
@@ -24,9 +27,10 @@ export default function Performance() {
       <p className="mb-3 hidden text-sm print:block">Period {q.from} to {q.to}</p>
       <ErrorBox error={d.error} />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Visits" value={sum('visits')} tone="blue" /><Stat label="Positive outcomes" value={sum('interested')} tone="teal" /><Stat label="Orders confirmed" value={sum('ordersConfirmed')} tone="green" />
-        <Stat label="Leads / manpower" value={`${sum('leads')} / ${sum('manpower')}`} tone="gold" /><Stat label="Follow-ups overdue" value={sum('followUpsOverdue')} tone={sum('followUpsOverdue') ? 'red' : 'green'} />
+        {!vh && <><Stat label="Visits" value={sum('visits')} tone="blue" /><Stat label="Positive outcomes" value={sum('interested')} tone="teal" /><Stat label="Orders confirmed" value={sum('ordersConfirmed')} tone="green" /></>}
+        <Stat label="Leads / manpower" value={`${sum('leads')} / ${sum('manpower')}`} tone="gold" />{!vh && <Stat label="Follow-ups overdue" value={sum('followUpsOverdue')} tone={sum('followUpsOverdue') ? 'red' : 'green'} />}
       </div>
+      {vh && <p className="mb-3 text-sm text-muted">Visit and follow-up figures are hidden: your role has no access to “Visits &amp; Follow-ups”.</p>}
       <DataTable keyField="userId" rows={rows} empty="No executives" columns={[
         { key: 'name', label: 'Executive', render: (r) => `${r.executiveNo ? `#${r.executiveNo} ` : ''}${r.name}` },
         { key: 'daysPresent', label: 'Days present', align: 'right' }, { key: 'officeHours', label: 'Office hours', align: 'right' },
@@ -35,7 +39,7 @@ export default function Performance() {
         { key: 'ordersConfirmed', label: 'Orders', align: 'right' }, { key: 'followUpsDone', label: 'F/U done', align: 'right' },
         { key: 'followUpsOverdue', label: 'F/U overdue', align: 'right' }, { key: 'leads', label: 'Leads', align: 'right' },
         { key: 'manpower', label: 'Manpower', align: 'right', hideMobile: true }, { key: 'leadsConverted', label: 'Converted', align: 'right' },
-      ]} />
+      ].filter((c) => !vh || !VISIT_KEYS.includes(c.key))} />
     </>
   );
 }

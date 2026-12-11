@@ -45,10 +45,11 @@ are in the repository but are not built or served by Vercel.
 | 8 | Service fees: cancelled invoices / archived agreements shown as such, read-only, left out of pickers; demand letters can be archived/filtered | None today |
 | 9 | Contract Library archive now records who archived and a default reason; restore clears them | — |
 | 10 | "Clear workspace" also clears the CRM/ERP tables of that workspace (needed because of their foreign keys); it still never touches the other workspace | None today. The A2 policy question on Clear Workspace stays open. |
-
 | 11 | Sign-in: 5 wrong passwords lock the account for 15 minutes (shared with the ERP / CRM, same database columns); at most 20 attempts per IP address per 15 minutes per server instance; placeholder accounts cannot sign in | Counters start at 0 after the migration |
 | 12 | A password change or reset here also ends that user's ERP / CRM sign-ins (only relevant once those apps are deployed) | — |
 | 13 | Role dashboards, activity feeds without money / contract / user rows for staff, and view-only screens that hide add / edit / delete controls when the MD sets a module to View only | Display only; no data changed |
+| 14 | Reports and exports follow Roles & Access: a report is refused (and its button not offered) when the MD has closed a module whose records it shows; the same applies to report previews, AI-Reports results and the Master Report screen (G1–G3) | Display / download only. Standard levels unchanged — every report a role could run before still runs |
+| 15 | Money inside operational screens (domestic balances and fee agreements, refund claims, placement-fee buttons and reminders, money pickers) is left out when the MD closes its money module for the Admin Manager (G6) | Display only; no data changed |
 
 Totals, dashboards and reports are unchanged (client decision A1 still open).
 
@@ -462,6 +463,16 @@ the fingerprint files (`*.json` in the encrypted volume; no client data) with th
 data, and then the encrypted image `~/lgm-release.sparsebundle` with any external copy. Each deletion is the owner's decision.
 
 ## 6. Later phase — Express API, Marketing CRM, Recruitment ERP (not part of this release)
+* No new migration is needed for the 2026-12-11 remediation round (G1–G8): schema unchanged (`prisma validate`; local `migrate
+  status` up to date; `migrate diff` local DB → schema: no difference). Migration order stays as in section 4.
+* Run the API with a process manager and **one** start command (`npm run start` in `server/`), not the development watcher: a
+  code change needs a restart (seen locally on 2026-12-11 — the dev API had to be restarted to pick up new code).
+* Background work inside the API process: the follow-up reminder job (every `REMINDER_INTERVAL_SECONDS`, default 60; safe with
+  several instances — each reminder is claimed once) and the live-update re-check (every 60 s, ends connections of deactivated
+  accounts or changed passwords). Both need the process to stay running (no serverless functions).
+* File storage: `STORAGE_DRIVER` governs **contract files only** (`db` = table `stored_files` in TiDB, shared with Vercel — counts
+  against the 5 GiB Starter row-storage limit); every other upload (visiting cards, CVs, candidate / module documents) is written to
+  `UPLOAD_DIR` and needs a persistent, backed-up disk.
 * The API needs a long-running Node host with WebSockets (Socket.IO) and a **persistent, backed-up disk** for `UPLOAD_DIR`
   (visiting cards, candidate/CV/module documents live only there; only contract files are in the shared database store).
 * The two websites call relative `/api` paths and the refresh cookie is `SameSite=Strict`: serve the websites and the API from the

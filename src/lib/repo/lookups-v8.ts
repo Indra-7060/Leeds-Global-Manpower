@@ -1,6 +1,7 @@
 import 'server-only';
 import { prisma } from '@/lib/db';
-import { C, can, type RoleId, type Workspace } from '@/lib/config';
+import { C, type RoleId, type Workspace } from '@/lib/config';
+import { loadMatrix, moneyOpen } from './access';
 import * as V from '@/lib/domain/v8';
 import { norm } from '@/lib/util';
 import { dateToISO } from '@/lib/util';
@@ -10,16 +11,18 @@ const num = (x: unknown) => Number(x ?? 0);
 
 /** Option lists for the V8 forms. Money-related lists are only returned to users who may see finance. */
 export async function v8Lookups(ws: Workspace, role: RoleId): Promise<Lookups> {
-  const where = { workspace: ws }, fin = can(role, 'finance.view');
+  // each money list only if its own money module is open for the role (finance.view + matrix level, G6)
+  const m = await loadMatrix(role), where = { workspace: ws };
+  const [feesOpen, serviceOpen, financeOpen] = await Promise.all([moneyOpen(role, 'corporate_fees', m), moneyOpen(role, 'service_fees', m), moneyOpen(role, 'finance', m)]);
   const [cases, vacancies, placements, fees, terms, invoices, deposits, orders, cands, interviews, users, clients, listItems, agencyReg, agencyAlloc, agencyCand] = await Promise.all([
     prisma.domesticCase.findMany({ where, orderBy: { code: 'asc' } }),
     prisma.corporateVacancy.findMany({ where, include: { client: true }, orderBy: { code: 'asc' } }),
     prisma.corporatePlacement.findMany({ where, orderBy: { code: 'asc' } }),
-    fin ? prisma.placementFee.findMany({ where, include: { placement: true }, orderBy: { id: 'asc' } }) : [],
+    feesOpen ? prisma.placementFee.findMany({ where, include: { placement: true }, orderBy: { id: 'asc' } }) : [],
     // invoice / receipt pickers: agreements archived and invoices cancelled in the Recruitment ERP are not offered (the server refuses them too)
-    fin ? prisma.serviceFeeTerm.findMany({ where: { ...where, archivedAt: null }, include: { client: true }, orderBy: { id: 'asc' } }) : [],
-    fin ? prisma.serviceFeeInvoice.findMany({ where: { ...where, cancelledAt: null, term: { archivedAt: null } }, include: { term: { include: { client: true } } }, orderBy: { code: 'asc' } }) : [],
-    fin ? prisma.financeEntry.findMany({ where: { ...where, category: C.v8.allocationCategory, direction: 'Incoming', status: { not: 'CANCELLED' } }, include: { allocations: true }, orderBy: { date: 'desc' } }) : [], // allocation picker: cancelled deposits are not offered
+    serviceOpen ? prisma.serviceFeeTerm.findMany({ where: { ...where, archivedAt: null }, include: { client: true }, orderBy: { id: 'asc' } }) : [],
+    serviceOpen ? prisma.serviceFeeInvoice.findMany({ where: { ...where, cancelledAt: null, term: { archivedAt: null } }, include: { term: { include: { client: true } } }, orderBy: { code: 'asc' } }) : [],
+    financeOpen ? prisma.financeEntry.findMany({ where: { ...where, category: C.v8.allocationCategory, direction: 'Incoming', status: { not: 'CANCELLED' } }, include: { allocations: true }, orderBy: { date: 'desc' } }) : [], // allocation picker: cancelled deposits are not offered
     prisma.order.findMany({ where, include: { client: true }, orderBy: { code: 'asc' } }),
     prisma.candidate.findMany({ where, select: { id: true, code: true, name: true, client: { select: { name: true } } }, orderBy: { code: 'asc' } }),
     prisma.interview.findMany({ where, include: { client: true }, orderBy: { id: 'asc' } }),

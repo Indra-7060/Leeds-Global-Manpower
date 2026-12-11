@@ -99,7 +99,7 @@ about modules the role may open (§5).
 | `tests/access.test.ts` (unit, + 8 new activity-feed rules) | 14 / 14 pass; whole unit suite 81 / 81 pass |
 | `server/test/role-matrix.test.ts` (new, real `_test` database): sign-in per role, CRM refuses staff, `access` in session, operational modules open for all, money/contract modules 403 for staff and 200 for MD/Nitija, no finance on staff ERP dashboard, View-only refuses changes, None closes reading, Nitija restricted too, ceiling cannot be lifted, MD cannot be restricted, ERP-only roles unaffected, reset restores | 21 / 21 pass (11 committed + 10 new: CRM matrix, file download incl. direct file IDs, ERP client visits, session revocation); `server/test/realtime.test.ts` 6 / 6 (3 new: live connections end on password change / deactivation) |
 | `tests/login-guard.test.ts` (new) | 3 / 3 pass |
-| Full API suite | 21 files, 343 / 343 pass; root unit suite 84 / 84 |
+| Full API suite | 23 files, 359 / 359 pass (incl. `permission-gaps.test.ts` 9 and `crm-workflows.test.ts` 7, remediation round); root unit suite 88 / 88 (incl. `tests/report-access.test.ts` 4) |
 | Typecheck, ESLint (changed files), ERP + CRM production builds | pass |
 | `npm run test:db` / `test:v8` | **not run** — they reset the demo workspace of the local database, which would remove the four retained UI-V4 demo records |
 
@@ -153,29 +153,37 @@ re-checked every 60 seconds and at once after a password change / reset, deactiv
 API; changes made in Next.js are picked up within 60 seconds. Sockets accept no client actions; they only carry record ids and
 the user's own notifications.
 
-### Gaps that remain (documented, not changed — each needs a decision; none is a new client permission)
+### Permission gaps G1–G9 — status after the remediation round (2026-12-11, uncommitted on `development`)
 
-A level the MD **lowers** in Roles & Access is not applied to these paths. Operations Staff are not affected for money (hard
-ceiling: the role permissions below exclude staff); the gap is for the Admin Manager, and for staff only where noted.
+Rule applied everywhere below: **restrict-only**, existing modules only, no new permission, no change at the standard levels
+(nothing stored in `role_access`). A level the MD lowers to *No access* now also closes the paths listed; *View only* still
+reads and exports (exporting is reading). The role permissions (`finance.view`, `finance.export`, `contracts.view`, `erp.finance`)
+still apply first, so Operations Staff never see money whatever the matrix says.
 
-| # | Path | Exact data | Governed today by | Checked |
-|---|---|---|---|---|
-| G1 | `GET /api/export?report=Private Finance` / `Receipts Ledger` / `Agency Deposits` / `Domestic Balances` / `Domestic Collections` / `Refund Claims` / `Placement Fees` / `Service Charges` (Reports page and the per-module "Export" buttons) | full money reports | role permission `finance.export` (md, nitija) | Browser, Nitija with Finance = No access: 3 exports returned rows |
-| G2 | `GET /api/export?report=Contract Expiry` | contract titles and dates | role permission `contracts.view` | code |
-| G3 | `GET /api/export` non-money reports (e.g. "Demand & Sales Visits", "Candidate List") | per-client visit / follow-up counts, candidate lists | `reports` module only | Browser, Nitija with Visits = No access: 6 rows returned. Affects staff too |
-| G4 | `GET /api/backup` (Settings → workspace JSON) | every record of the workspace incl. finance and contracts | role permission `data.backup` (md, nitija) | code |
-| G5 | ERP `GET /api/erp/dashboard` field `finance` (month paid out / received) | two monthly totals | `erp.finance` | Browser, Nitija with Finance = No access: line shown |
-| G6 | Money fields inside operational modules: Next.js domestic balance / fee agreement (`/domestic`), refund claims (`/domestic/warranty`), placement fee buttons (`/corporate/candidates`), money lookups (`lookups-v8.ts`), dashboard money (`dashboard-v8.ts`); ERP `corporate.ts` (placement fees in vacancy / placement responses), `domestic.ts` (account, payments, refunds in case responses and summary), `interviews.ts` (`travelCost`, `otherExpenses`), `candidates.ts` / `orders.ts` / `leads.ts` (order commercial terms, `revenueTrigger`) | amounts | role permission `finance.view` / `erp.finance` | code |
-| G7 | ERP `POST /api/erp/leads/:id/convert` and `/retry` | **creates orders** and sets the company to Active | `lead.convert` (nitija, staff, rec_*) | code — a staff / Nitija level of Orders lowered to View only does not stop order creation here |
-| G8 | CRM `GET /api/crm/insights/dashboard` and `/performance` | today's visits with company names, visits in progress, follow-up counts, recent CRM activity text, per-executive counts | `crm.access` | Browser: dashboard counts and Check-in buttons shown with Visits = No access (the buttons lead to "No access"; the API refuses) |
-| G9 | CRM leads (`/api/crm/leads`), ERP marketing leads (`/api/erp/leads` list / detail), CRM attendance (`/api/crm/attendance`) | leads and requirements; office attendance | role permissions only; **no matrix module exists** | code — not a bypass of an existing setting, an uncovered area |
+| # | Path(s) | Fix | Module(s) applied | Evidence | Remaining |
+|---|---|---|---|---|---|
+| G1 | `GET /api/export` for the 8 money reports (Reports page, per-page report buttons, AI-Reports keyword requests, Import Center, Finance page) | **Fixed** | Private Finance / Receipts Ledger / Agency Deposits → `finance`; Domestic Balances / Collections / Refund Claims → `domestic_payments`; Placement Fees → `corporate_fees`; Service Charges → `service_fees` | unit `tests/report-access.test.ts`; live: Nitija with those modules closed → each refused 403, Service Charges (still open) 200 | — |
+| G2 | `GET /api/export?report=Contract Expiry` | **Fixed** | `contracts` | unit + live (403 when closed) | — |
+| G3 | Every other report (43 in total, one table `REPORT_MODULES` in `src/lib/access-config.ts`); also the in-page previews on `/reports`, the result table on `/ai-reports` and the `/visa-master` screen | **Fixed** | the module(s) of the records shown, e.g. Demand & Sales Visits → `clients` + `visits`, order reports → `orders`, Master Recruitment Report → `orders` + `candidates`; Audit Log already filtered per row | unit: every report the route can build must have an entry (a missing entry is refused); live: Staff with Orders closed → 5 order reports + Master screen refused, Candidate List still 200 with Candidates *View only* | Report buttons for closed modules are no longer offered (`ReportsToolbar`) |
+| G4 | `GET /api/backup` (Settings → workspace JSON) | **Not changed — client decision** | — | code: role permission `data.backup` (MD, Nitija); Staff refused; the JSON holds no passwords (credentials appear as portal / record / access only; QIDs only as last digits) | Whether a lowered module level should also shrink this administrative export |
+| G5 | ERP `GET /api/erp/dashboard` field `finance` | **Fixed** | `finance` | API `permission-gaps.test.ts`; live + browser | — |
+| G6 | Money inside operational screens | **Fixed where the matrix names the module**: Next.js `/domestic` balance column + Fee agreement, `/domestic/warranty` refund claims, `/corporate/candidates` fee buttons, `/tasks` placement-fee reminders, `/settings` finance count, money lookups (`lookups-v8.ts`); ERP API `domestic.ts` (summary money, list / detail / CSV balance, fee agreement, payments, refunds, history money; `/domestic/balances` now behind `domestic_payments`), `corporate.ts` (fee settings, fee data in vacancy / placement responses); ERP screens Domestic, DomesticDetail, CorporatePlacements, VacancyDetail, PlacementDetail (no empty money columns) | `domestic_payments`, `corporate_fees`, `service_fees`, `finance` | API tests; live check; browser (Next.js `/domestic`, ERP `/domestic`, `/domestic/81` DW-004) | **Client decision** for amounts that no module names: interview `travelCost` / `otherExpenses`, order commercial terms (`ratePerHead` …) and `revenueTrigger` (orders, candidates, lead conversion) — still governed by `erp.finance` only |
+| G7 | ERP `POST /api/erp/leads/:id/convert` and `/retry` | **Fixed** | needs *View + add/edit* on `orders` **and** `clients` (conversion creates orders and sets the company Active) | API: refused 403 for Orders view / none and Client CRM view, lead stays `PENDING`, no conversion row, no order created; standard levels still convert (201) | `/return` (hands the lead back to marketing, creates nothing) unchanged |
+| G8 | CRM `GET /api/crm/insights/dashboard` and `/performance` (+ CSV) | **Fixed** | `visits` (md / nitija only; marketing roles have no matrix) | API tests; live; browser (dashboard and report, also at 375 px) | With Visits closed: no visit / follow-up figures, no visit company names, no Check-in buttons; attendance and lead figures stay; recent activity filtered per module |
+| G9 | CRM leads, ERP marketing leads, CRM attendance | **Not changed — client decision** | none exists | code | See decision 9 below |
 
-**Smallest safe solution (proposed, not implemented):** apply the existing modules, restrict-only, at these paths — G1 report →
-its money module (Private Finance / Receipts Ledger / Agency Deposits → `finance`; Domestic Balances / Collections / Refund Claims
-→ `domestic_payments`; Placement Fees → `corporate_fees`; Service Charges → `service_fees`); G2 → `contracts`; G3 → the module of
-the report's data; G5 → `finance`; G7 → Edit on `orders`; G8 → `visits` for the visit parts. At standard levels nothing changes.
-G4 (backup is a whole-workspace export by design), G6 (which module governs an embedded amount) and G9 (whether leads / attendance
-get a module) need a client decision.
+Implementation notes: the ERP and CRM API load the caller's matrix once per request (`attachMatrix`, `server/src/lib/moduleAccess.ts`);
+`moduleClosed()` throws if it was not loaded (fail closed). Next.js uses `moneyOpen()` and `reportAccessError()`
+(`src/lib/repo/access.ts`, `src/lib/access-config.ts`); the ERP websites use `moneyOpen()` from the shared auth context (display only —
+the API decides).
+
+**G9 — smallest safe design (proposal only, not implemented).** Today: CRM leads are reachable by the marketing roles and by MD /
+Nitija (`crm.access`); ERP marketing leads by everyone with `lead.convert` (Nitija, Staff, `rec_*`); office attendance by the
+marketing roles and MD / Nitija in the CRM (executives see their own rows, admins all; corrections admin-only). Staff never reach
+the CRM. Proposal: add **one** module "Marketing Leads" (`crm_leads`, paths: CRM `/leads`, ERP `/leads`) with standard levels
+MD full, Nitija full, Staff *view* (they convert from the ERP — conversion itself is already governed by Orders + Client CRM), and
+leave attendance outside the matrix (it is the marketing team's own record, and Staff cannot reach the CRM). Needs the client's yes,
+because it would let the MD close lead lists that are open today.
 
 **Other limitations:** the Next.js rate limit is per server instance; Next.js view-only hides controls by page module, so a control
 of another module on that page (e.g. "Fee agreement" on Domestic) is hidden too; a file attached to both an open and a closed
@@ -192,5 +200,5 @@ module stays downloadable; CRM visit check-out updates the company's status as p
 | 5 | `rec_admin` finance visibility (G1 / K1) | `rec_admin` has `erp.finance` (conflicts with V8 "MD + Nitija only") |
 | 6 | Orders / candidates assignment | No assignee field; staff see all operational work, only tasks are personal |
 | 7 | A1 / A2 finance rules | On hold; totals, dashboards and Clear Workspace policy unchanged |
-| 8 | Whether a lowered level should also apply to exports, backup, embedded money fields, lead conversion and the CRM dashboard (G1–G9 in §10) | Not applied |
-| 9 | Whether CRM / ERP leads and CRM attendance get a Roles & Access module | No module |
+| 8 | Whether a lowered level should also shrink the workspace backup (G4), and which module governs amounts no module names: interview costs, order commercial terms, revenue trigger (G6 rest) | Backup unchanged (MD + Nitija, whole workspace); those amounts follow `erp.finance` only |
+| 9 | Whether CRM / ERP leads and CRM attendance get a Roles & Access module (proposal in §10, G9) | No module |

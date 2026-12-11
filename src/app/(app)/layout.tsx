@@ -49,7 +49,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <div className={`banner ${ws === 'demo' ? 'demo' : 'live'}`}>
             {ws === 'demo' ? 'DEMO WORKSPACE — fictional sample data only. Not business data.' : 'LIVE WORKSPACE — real business records. Changes are saved to the database and logged.'}
           </div>
-          <div className={`content ${readOnly ? 'readonly' : ''}`}>{readOnly && <div className="notice" style={{ marginTop: 0 }}><b>{LEVEL_LABEL.view}.</b> Your role can look at this screen but not add, change or delete records.</div>}<ReportsToolbar clients={cl.map(c => c.name)} countries={countries} perms={perms} /><AutoRefresh />{children}</div>
+          <div className={`content ${readOnly ? 'readonly' : ''}`}>{readOnly && <div className="notice" style={{ marginTop: 0 }}><b>{LEVEL_LABEL.view}.</b> Your role can look at this screen but not add, change or delete records.</div>}<ReportsToolbar clients={cl.map(c => c.name)} countries={countries} perms={perms} hidden={hidden} /><AutoRefresh />{children}</div>
         </main>
       </div>
     </ToastProvider>

@@ -7,13 +7,13 @@ import { FeeForm, FeeStatus, HistorySection, PlacementDocuments, PlacementForm, 
 
 /** One corporate placement: details, stage, documents, placement fee & receipts (finance only), archive / delete, history. */
 export default function PlacementDetail() {
-  const { id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { can } = useAuth(); const meta = useCorpMeta();
+  const { id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { can, moneyOpen } = useAuth(); const meta = useCorpMeta();
   const p = useLoad(() => api.get(`/corporate/placements/${id}`), [id]);
   useRealtime(['corporate:placement:changed', 'corporate:fee:changed'], p.reload);
   const [modal, setModal] = useState(null); // edit | stage | fee | receipt | archive
   if (p.error) return <ErrorBox error={p.error} />;
   if (!p.data) return <Loading />;
-  const x = p.data; const admin = can('erp.admin'); const fin = can('erp.finance'); const locked = !!x.archivedAt;
+  const x = p.data; const admin = can('erp.admin'); const fin = moneyOpen('corporate_fees'); const locked = !!x.archivedAt;
   const close = () => setModal(null);
   const saved = (msg) => () => { close(); toast(msg); p.reload(); };
   const canDelete = admin && !x.hasFee && x.documents.length === 0;

@@ -5,6 +5,16 @@ import { isCrmAdmin, requirePerm } from '../../lib/auth';
 import { parse, optDate, optId } from '../../lib/validate';
 import { sendCsv } from '../../lib/http';
 import { today, localDate, localToUtc, dateOnly, addDaysStr } from '../../lib/dates';
+import { moduleClosed } from '../../lib/moduleAccess';
+import { activityVisible, type Role as LegacyRole } from '../../../../src/lib/access-config';
+import { can } from '../../lib/roles';
+
+/**
+ * G8 of the 2026-12-11 review: visit and follow-up figures (counts, company names of visits, recent visit activity) belong to
+ * "Visits & Follow-ups". When the Managing Director closes that module for the Admin Manager (md / nitija / staff only — the
+ * marketing roles have no matrix), these figures are left out (null) instead of shown. Attendance and lead figures stay.
+ */
+const visitsClosed = (req: any) => moduleClosed(req, 'visits');
 
 const r = Router();
 /** Live dashboard numbers (the website re-reads this whenever a Socket.IO change event arrives). */
@@ -26,7 +36,7 @@ r.get('/dashboard', async (req, res) => {
     prisma.lead.groupBy({ by: ['transferStatus'], where: { workspace: req.ws, ...(admin ? {} : { executiveId: req.user.id }) }, _count: { _all: true } }),
     prisma.visit.count({ where: { workspace: req.ws, date: { gte: monthStart! }, status: 'COMPLETED', userId: admin ? { not: null } : req.user.id } }),
     prisma.lead.count({ where: { workspace: req.ws, createdAt: { gte: localToUtc(localDate().slice(0, 8) + '01', '00:00') }, ...(admin ? {} : { executiveId: req.user.id }) } }),
-    prisma.activityLog.findMany({ where: { workspace: req.ws, app: 'CRM', ...(admin ? {} : { userId: req.user.id }) }, orderBy: { at: 'desc' }, take: 12, select: { id: true, at: true, text: true, action: true, user: { select: { name: true } } } }),
+    prisma.activityLog.findMany({ where: { workspace: req.ws, app: 'CRM', ...(admin ? {} : { userId: req.user.id }) }, orderBy: { at: 'desc' }, take: 12, select: { id: true, at: true, text: true, action: true, entity: true, user: { select: { name: true } } } }),
   ]);
   const team = execs.map((e) => {
     const a = attendance.find((x) => x.userId === e.id);
@@ -34,9 +44,19 @@ r.get('/dashboard', async (req, res) => {
     const open = inProgress.find((x) => x.userId === e.id);
     return { ...e, office: a ? (a.checkOutAt ? 'Checked out' : a.checkInAt ? 'In office / field' : a.status) : e.placeholder ? 'Slot not assigned' : 'Not checked in', visitsToday: v.filter((x) => x.status === 'COMPLETED').length, atCompany: open?.client.name ?? null };
   });
+  const hide = visitsClosed(req), matrix = req.matrix;
+  const recentRows = (matrix ? recent.filter((a) => activityVisible(req.user.role as LegacyRole, matrix, a, { seeAllTasks: true, seeMoney: can(req.user.role, 'erp.finance') && matrix.finance !== 'none' })) : recent)
+    .map(({ entity: _e, ...a }) => a);
+  if (hide) {
+    return res.json({
+      date: localDate(), presentToday: attendance.filter((a) => a.checkInAt).length, visitsHidden: true, visitsToday: null, inProgress: [], followUps: null,
+      leads: Object.fromEntries(leadsByStatus.map((g) => [g.transferStatus, g._count._all])), month: { visits: null, leads: monthLeads },
+      team: team.map(({ visitsToday: _v, atCompany: _c, ...t }: any) => t), recent: recentRows,
+    });
+  }
   res.json({
     date: localDate(), presentToday: attendance.filter((a) => a.checkInAt).length, visitsToday: visitsToday.filter((v) => v.status === 'COMPLETED').length, inProgress,
-    followUps: { overdue, today: dueToday }, leads: Object.fromEntries(leadsByStatus.map((g) => [g.transferStatus, g._count._all])), month: { visits: monthVisits, leads: monthLeads }, team, recent,
+    followUps: { overdue, today: dueToday }, leads: Object.fromEntries(leadsByStatus.map((g) => [g.transferStatus, g._count._all])), month: { visits: monthVisits, leads: monthLeads }, team, recent: recentRows,
   });
 });
 
@@ -72,6 +92,11 @@ r.get('/performance', requirePerm('crm.access'), async (req, res) => {
       leads: l.length, manpower: l.reduce((s, x) => s + x.requirements.reduce((t, q) => t + q.quantity, 0), 0), leadsConverted: converted.find((g) => g.executiveId === u.id)?._count._all ?? 0,
     };
   });
+  if (visitsClosed(req)) { // attendance and lead columns only
+    const kept = rows.map((x) => ({ userId: x.userId, name: x.name, executiveNo: x.executiveNo, daysPresent: x.daysPresent, officeHours: x.officeHours, leads: x.leads, manpower: x.manpower, leadsConverted: x.leadsConverted }));
+    if (req.query.format === 'csv') return sendCsv(res, `performance-${from}-to-${to}.csv`, [['Executive', 'Days present', 'Office hours', 'Leads', 'Manpower', 'Leads converted'], ...kept.map((x) => [x.name, x.daysPresent, x.officeHours, x.leads, x.manpower, x.leadsConverted])]);
+    return res.json({ from, to, rows: kept, visitsHidden: true });
+  }
   if (req.query.format === 'csv') return sendCsv(res, `performance-${from}-to-${to}.csv`, [['Executive', 'Days present', 'Office hours', 'Visits', 'Companies', 'Avg visit (min)', 'Positive outcomes', 'Orders confirmed', 'Follow-ups done', 'Follow-ups overdue', 'Leads', 'Manpower requested', 'Leads converted'],
     ...rows.map((x) => [x.name, x.daysPresent, x.officeHours, x.visits, x.companies, x.avgVisitMinutes, x.interested, x.ordersConfirmed, x.followUpsDone, x.followUpsOverdue, x.leads, x.manpower, x.leadsConverted])]);
   res.json({ from, to, rows });

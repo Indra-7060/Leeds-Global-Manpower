@@ -1,7 +1,8 @@
 import { requireUser } from '@/lib/auth/dal';
 import { v8Lookups } from '@/lib/repo/lookups-v8';
 import { prisma } from '@/lib/db';
-import { C, can } from '@/lib/config';
+import { C } from '@/lib/config';
+import { moneyOpen } from '@/lib/repo/access';
 import { dateToISO } from '@/lib/util';
 import { Badge, Flow, Heading, Panel } from '@/components/ui';
 import DataTable, { type TableRow } from '@/components/DataTable';
@@ -10,7 +11,7 @@ import { DeleteButton } from '@/components/RowButtons';
 
 export default async function CorporateCandidates() {
   const { user, ws } = await requireUser();
-  const fin = can(user.role, 'finance.view'), lookups = await v8Lookups(ws, user.role);
+  const fin = await moneyOpen(user.role, 'corporate_fees'), lookups = await v8Lookups(ws, user.role);
   const ps = await prisma.corporatePlacement.findMany({ where: { workspace: ws }, include: { vacancy: { include: { client: true } }, fee: true }, orderBy: { code: 'asc' } });
   const rows: TableRow[] = ps.map(p => ({
     key: String(p.id), search: `${p.code} ${p.candidateName} ${p.vacancy.client.name} ${p.vacancy.title} ${p.country}`, filters: { stage: p.stage, source: p.source },

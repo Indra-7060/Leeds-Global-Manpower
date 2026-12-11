@@ -52,10 +52,12 @@ export function AppShell({ nav, appName, accent }) {
       )}
       <header className="no-print sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur sm:px-6">
         <button className="grid h-10 w-10 place-items-center rounded-xl hover:bg-black/5 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">☰</button>
-        <div className="flex items-center gap-2 lg:hidden"><Logo /><span className="font-bold">{appName}</span></div>
-        <div className="ml-auto flex items-center gap-2">
+        {/* On phones the app name gives way to the workspace controls (the logo stays), so the header never runs off-screen. */}
+        <div className="flex min-w-0 items-center gap-2 lg:hidden"><Logo /><span className={cx('truncate font-bold', user?.canSwitchWorkspace && 'hidden sm:inline')}>{appName}</span></div>
+        <div className="ml-auto flex min-w-0 items-center gap-2">
           {user?.canSwitchWorkspace && <WorkspaceSwitch api={api} />}
-          {ws === 'demo' && <Badge tone="gold">Demo data</Badge>}
+          {/* The switch already says "Demo data"; the badge is the only hint for roles that cannot switch. */}
+          {ws === 'demo' && <Badge tone="gold" className={user?.canSwitchWorkspace ? 'hidden sm:inline-flex' : ''}>Demo data</Badge>}
           <Bell />
         </div>
       </header>
@@ -89,7 +91,7 @@ function UserBox({ user, logout }) {
 function WorkspaceSwitch({ api }) {
   const [ws, setWs] = useState(api.workspace || 'default');
   return (
-    <select aria-label="Workspace" className="rounded-lg border border-line bg-white px-2 py-1.5 text-sm" value={ws} onChange={(e) => { const v = e.target.value; api.setWorkspace(v === 'default' ? '' : v); setWs(v); window.location.reload(); }}>
+    <select aria-label="Workspace" className="min-w-0 max-w-[8.5rem] rounded-lg border border-line bg-white px-2 py-1.5 text-sm sm:max-w-none" value={ws} onChange={(e) => { const v = e.target.value; api.setWorkspace(v === 'default' ? '' : v); setWs(v); window.location.reload(); }}>
       <option value="default">Default workspace</option><option value="live">Live data</option><option value="demo">Demo data</option>
     </select>
   );

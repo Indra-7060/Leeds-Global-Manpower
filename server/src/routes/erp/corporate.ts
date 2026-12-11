@@ -2,6 +2,7 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { hasFinance, isErpAdmin, requirePerm } from '../../lib/auth';
+import { moduleClosed } from '../../lib/moduleAccess';
 import { parse, reqStr, optStr, optEmail, optNum, nullDate, reqDate, optId } from '../../lib/validate';
 import { intId, paging, paged, sendCsv, norm } from '../../lib/http';
 import { dateOnly, localDate, iso, monthRange } from '../../lib/dates';
@@ -25,7 +26,8 @@ import { FEE_STATUSES, OVERDUE_STATUSES, PLACEMENT_DOC_CATEGORIES, feeSummary, h
  */
 const r = Router();
 const enumOf = (list: readonly (string | number)[]) => z.enum(list.map(String) as [string, ...string[]]);
-const fin = (req: Request) => hasFinance(req.user);
+// fee data also needs "Placement Fees" open for md / nitija / staff (G6 of the 2026-12-11 review)
+const fin = (req: Request) => hasFinance(req.user) && !moduleClosed(req, 'corporate_fees');
 const changed = (what: 'vacancy' | 'placement' | 'fee', id: number) => emitApp('ERP', `corporate:${what}:changed`, { id });
 const fields = (m: string, f: Record<string, string>) => badRequest(m, f);
 const CORPORATE = ['Corporate', 'Both'];

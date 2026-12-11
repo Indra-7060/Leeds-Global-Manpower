@@ -584,3 +584,122 @@ UI-V4 demo records DL-1004 (74), DW-004 (81), CT-1004 (75), TK-1004 (75) are unc
 ### Database
 
 No new migrations in this round (the session version needs no column). All existing migrations were applied from scratch to a fresh local database (`lgm_nxcheck_test`) successfully. The production database still needs the additive migrations from the earlier `development` commits — see the deployment guide; this requires a backup and explicit approval.
+
+## N. Release-readiness review (2026-12-11, after commit `010fb34`; changes uncommitted on `development`)
+
+Scope: permission gaps G1–G9, CRM / ERP workflow verification, security regression, database / TiDB and hosting review, client
+demo preparation. Nothing was pushed, merged or deployed; production was not accessed. Labels used below: **confirmed** = written
+client requirement; **assumption** = current implementation choice awaiting the client; **recommendation** = new proposal, not built.
+
+### N.1 Status inventory
+
+**A. Implemented and verified (automated tests against a real MySQL test database; browser where stated)**
+- Three login roles (MD, Nitija, Staff) with the MD's Roles & Access matrix applied by the Next.js app, the ERP API and the CRM
+  API (restrict-only); Staff refused by the CRM. Browser: menus, direct URLs, view-only banners and disabled / hidden controls.
+- **G1, G2, G3, G5, G6 (named modules), G7, G8 fixed in this round** — see `ROLE_PERMISSION_MATRIX.md` §10. Live check against the
+  running servers with lowered levels: every expected refusal, and nothing refused at the standard levels.
+- Authentication: hashing, 5-failure / 15-minute lockout shared by the three apps, per-IP limit, placeholder and inactive accounts
+  refused, password change / reset / deactivation / role change end ERP / CRM sessions and live connections (60 s re-check),
+  stale password version refused, file downloads per module and per workspace, foreign origins refused.
+- CRM (marketing roles): office attendance (single check-in / check-out, admin-only corrections with history), visit check-in /
+  check-out with report, contact details, requirements, visiting cards (images / PDF; disguised files refused), all eight follow-up
+  options incl. custom date, complete / reschedule / cancel with reason, persistent reminders raised exactly once, leads send →
+  ERP conversion (rollback, retry, race-safe, return to marketing), performance report and CSV. 5 real executive profiles + 5
+  placeholders present locally; placeholders cannot sign in.
+- ERP: companies before orders, orders, agencies, visa quotas, CV intake (file, manual entry without file, `.eml`; `.mbox` parser
+  unit-tested), CV submissions, interviews, candidates with the forward-only nine-step tracker, versioned candidate documents,
+  agency orders and payments, payments received and expenses (edit with history, admin cancel with reason, cancelled rows out of
+  totals), monthly tracker, audit log, notifications, and the eight V4 modules (Domestic, Corporate, Contracts, Warranty, Demand
+  Letters, Tickets = air travel / arrivals, Tasks, Service Fees) — each with its own API test file.
+- Database: schema valid; 9 migrations; local database up to date; no drift between the local database and the schema.
+
+**B. Implemented but not fully verified**
+- Full click-through of every ERP / CRM form in the browser: this round browser-checked the changed screens and the role menus
+  only; workflows above are verified at API level. Rehearse the demo script (N.4) in the browser before showing it.
+- Real accounts `md@`, `nitija@`, `staff@`: not signed in by the assistant (temporary `rt-*` copies used); identities and
+  authentication fields checked in the database.
+- Marketing Executive in the browser (a temporary executive would appear as an 11th team card): API-verified only.
+- IMAP mailbox sync: implemented, reports "not configured" without credentials (Ops-2).
+
+**C. Missing or incomplete**
+- No production host for the Express API and the two Vite websites (Ops-1); nothing of the CRM / ERP is deployed.
+- V4 historical data import (domestic, corporate, attachments) awaits approval (G4 of section I); importer is tested with dry run.
+- G4 (backup), G6 rest (amounts no module names), G9 (leads / attendance module): client decisions, unchanged.
+
+**D. Client confirmation required** — consolidated in N.3.
+
+**E. Production release prerequisites** — `VERCEL_DEPLOYMENT_GUIDE.md` §4 (Gate 1 backup / fingerprint / migration, Gate 2 merge,
+Gate 3 deploy) and §6 (API host, persistent upload disk, same-site domains, API variables). Each gate needs the owner's approval.
+
+### N.2 Milestones (different things — one does not imply the next)
+
+| Milestone | Status | What is still needed |
+|---|---|---|
+| Ready for local internal testing | **Yes** | — |
+| Ready for client demo (on the developer's machine, demo workspace) | **Yes, with the limitations listed in N.4** | Rehearse N.4 in the browser; use the demo workspace only |
+| Ready for client acceptance | **No** | Decisions N.3 (at least 1–9), hosting, executive identities |
+| Ready for production deployment | **No** | Hosting (Ops-1), Gate 1–3 approvals, production backup and migrations |
+
+### N.3 Client decision list (one list; nothing here has been decided by the developer)
+
+| # | Decision | Why it matters | Affected | Recommended option (only where existing requirements support one) | Blocks development? |
+|---|---|---|---|---|---|
+| 1 | Nitija versus Staff levels per module (OQ-15) | Current levels are assumptions | All modules | — | No (MD can change levels in Settings) |
+| 2 | Contracts: MD + Nitija only? (V8-Q1, K1–K3) | Confidential documents | Contracts | Keep MD + Nitija (current, V8 text) | No |
+| 3 | Refund authority: who creates, edits, approves, cancels (V8-Q2) | Money leaves the company | Domestic refunds | — | No |
+| 4 | Credentials register: who views / adds / edits | Portal logins | Vault | — | No |
+| 5 | `rec_admin` finance visibility (G1 / K1) | Conflicts with "only MD and Nitija handle finance" | ERP finance screens | Remove `erp.finance` from `rec_admin` (matches the written rule) — not done | No |
+| 6 | Orders / candidates assigned to Staff | Needs new fields and ownership rules | Orders, candidates | — | No |
+| 7 | A1 / A2: cancelled entries in totals; hard delete vs cancel; Clear All Finance; Clear Workspace; audit | Money figures and audit trail | Finance everywhere | — | No |
+| 8 | Lowered levels and the workspace backup (G4); module for interview costs, order commercial terms, revenue trigger (G6 rest) | Admin export vs per-module limits | Settings, Interviews, Orders | — | No |
+| 9 | Leads and attendance as matrix modules (G9) | Today governed by role permissions only | CRM / ERP leads, attendance | One "Marketing Leads" module, attendance left outside (`ROLE_PERMISSION_MATRIX.md` §10) | No |
+| 10 | Domestic refund formula and government fees (D1–D6) | Text and formula disagree | Domestic | — | No |
+| 11 | Warranty period and replacement rules (W1–W4) | Customer obligations | Warranty | — | No |
+| 12 | Travel record master source (TK1–TK3) | Stage moves | Tickets | — | No |
+| 13 | Corporate fee basis and replacement (C1–C4) | Fees | Corporate | — | No |
+| 14 | Contract alert days and recipients (K3) | Reminders | Contracts, Tasks | — | No |
+| 15 | Historical data import approval (G4 of section I) | Old records missing | Importer | — | No |
+| 16 | Candidate stage rules and source of truth (P1) | Two apps move candidates differently | Candidates | — | No |
+| 17 | May visit reports change company / contact details (P2) | Data ownership | CRM | — | No |
+| 18 | Visiting cards visible to other executives (X1) | Privacy | CRM | — | No |
+| 19 | Real identities for executive slots 1–5 and the placeholders 6–10 (X3) | Accounts | CRM Team | — | No |
+| 20 | Hosting for the Express API and the two websites; domain plan (Ops-1) | Nothing of CRM / ERP can go live without it | Deployment | A long-running Node host with a persistent disk, websites and API under one domain (`VERCEL_DEPLOYMENT_GUIDE.md` §6) | **Yes, for production** |
+| 21 | Authorised IMAP / Gmail mailbox (Ops-2) | E-mail CV import | CV intake | — | No (manual and file import work) |
+| 22 | Office attendance versus visit attendance: confirm they are separate | Reports | CRM | Keep separate (current) | No |
+
+### N.4 Client demonstration plan (demo workspace, fictional data only)
+
+**Role guide (no passwords here; the owner signs in or hands over accounts in person):** Managing Director — Next.js app (all
+modules, Roles & Access, Management Overview); Admin Manager (Nitija) — Next.js, ERP and CRM admin; Operations Staff — Next.js and
+ERP operations (CRM refused); Marketing Admin — CRM oversight; Marketing Executive — CRM field work. No Marketing Admin account
+exists in the local database today: create one for the demo, or show CRM oversight as Nitija.
+
+**CRM script** (marketing executive, then admin): office check-in → check in at a company (new company) → check out with contact
+met, remarks, outcome, requirement, follow-up "Call after 2 days" → upload a visiting card image → Follow-ups list shows it →
+reschedule it, then complete it with an outcome and a next follow-up → send the lead to recruitment → admin: dashboard team
+panel, Performance report and CSV. *Expected:* every step persists after a page reload; the reminder appears when a follow-up is
+due (job runs every minute).
+
+**ERP script** (Nitija; Staff for the operational parts): company → order → demand letter → CV intake by manual entry (no file)
+→ CV intake from a file / `.eml` → CV submission to the company → interview with selection → candidate through the tracker steps in
+order (Interview → Offer Letter → Medical → QVC → Visa → Residence Permit → Ticket → Arrival → Deployed) → candidate document
+upload and a second version → a contract (or another V4 record) → ticket and arrival → payment received with receipt → expense →
+reports export and the audit history. Then show Roles & Access: MD sets Staff "Orders" to View only → Staff sees the banner and
+cannot change or convert; reset afterwards.
+
+**Known limitations to say upfront:** local machine only (no hosting yet); IMAP sync not configured; executive slots 1–5 use
+demo names and 6–10 are placeholders; the decisions in N.3 are open, so permission levels, refund rules, fee rules and warranty
+periods shown are current assumptions; historical V4 data is not imported.
+
+**Client acceptance checklist:** ☐ CRM script completed and persisted · ☐ ERP script completed and persisted · ☐ eight V4
+modules opened and one record each · ☐ three roles shown, Staff refused by the CRM · ☐ a lowered level shown in the UI and
+refused by the API · ☐ reports exported · ☐ decisions N.3 answered or accepted as open · ☐ hosting chosen · ☐ executive
+identities supplied · ☐ data import approved or declined.
+
+### N.5 Test evidence (this round)
+
+See the final report of this round for exact counts; summary: API suite (separate test database) all passing including the new
+`permission-gaps.test.ts` (G5–G8) and `crm-workflows.test.ts`; root unit suite including `tests/report-access.test.ts`;
+typecheck, lint, ERP and CRM builds; live 120-check role script against the running servers; live G1–G8 check with standard and
+lowered levels; browser checks of the changed screens. Not run: `test:db`, `test:v8` (they reset demo data), anything against
+production.

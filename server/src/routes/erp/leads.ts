@@ -8,6 +8,7 @@ import { dateOnly } from '../../lib/dates';
 import { notFound } from '../../lib/errors';
 import { leadInclude, convertLead, returnLead } from '../../services/leads';
 import { hideMoney, stripMoney } from './orders';
+import { requireModule as mod } from '../../lib/moduleAccess';
 
 const r = Router();
 /** Step 1 — client visits & manpower requirements raised by marketing (read-only view for recruitment). */
@@ -62,8 +63,11 @@ async function convert(req: any, res: any, retry: boolean) {
   const c = out.client;
   res.status(201).json({ ...out, client: { id: c.id, name: c.name, stage: c.stage, isRecruitmentClient: c.isRecruitmentClient }, orders: out.orders.map((o: any) => hideMoney(o, fin)) });
 }
-r.post('/:id/convert', requirePerm('lead.convert'), (req, res) => convert(req, res, false));
-r.post('/:id/retry', requirePerm('lead.convert'), (req, res) => convert(req, res, true));
+// G7: converting creates orders and marks the company Active, so md / nitija / staff also need "View + add/edit" on Manpower
+// Orders and Client CRM. Checked before anything is written (no partial conversion; the lead stays as it was).
+const convertAccess = [requirePerm('lead.convert'), mod('orders'), mod('clients')];
+r.post('/:id/convert', ...convertAccess, (req, res) => convert(req, res, false));
+r.post('/:id/retry', ...convertAccess, (req, res) => convert(req, res, true));
 r.post('/:id/return', requirePerm('lead.convert'), async (req, res) => {
   const x = parse(z.object({ reason: reqStr(2000) }), req.body);
   await returnLead(req, intId(req.params.id), x.reason);

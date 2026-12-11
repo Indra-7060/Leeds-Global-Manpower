@@ -50,7 +50,12 @@ export default function FollowUps() {
                 {['PENDING', 'SNOOZED'].includes(f.status) && <div className="mt-3 flex flex-wrap gap-2">
                   <Button size="sm" onClick={() => setAct({ kind: 'complete', f })}>Mark done</Button>
                   <Button size="sm" variant="secondary" onClick={() => setAct({ kind: 'reschedule', f })}>Reschedule</Button>
-                  <Button size="sm" variant="ghost" onClick={async () => { if (!confirm('Cancel this follow-up?')) return; try { await api.post(`/follow-ups/${f.id}/cancel`, { reason: 'Cancelled' }); reload(); } catch (e) { toast.error(e); } }}>Cancel</Button>
+                  <Button size="sm" variant="ghost" onClick={async () => {
+                    // The reason is stored as the follow-up's outcome and shown in its history, so ask for it.
+                    const reason = prompt('Cancel this follow-up? Give the reason (e.g. company closed, duplicate):');
+                    if (reason === null) return;
+                    if (!reason.trim()) { toast.error('Please give a reason for cancelling'); return; }
+                    try { await api.post(`/follow-ups/${f.id}/cancel`, { reason: reason.trim() }); toast('Follow-up cancelled'); reload(); } catch (e) { toast.error(e); } }}>Cancel</Button>
                 </div>}
               </CardBody></Card>
             );

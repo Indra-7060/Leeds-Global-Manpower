@@ -3,6 +3,7 @@ import { v8Lookups } from '@/lib/repo/lookups-v8';
 import { prisma } from '@/lib/db';
 import * as V from '@/lib/domain/v8';
 import { C, can } from '@/lib/config';
+import { moneyOpen } from '@/lib/repo/access';
 import { dateToISO, money, todayISO } from '@/lib/util';
 import { Badge, Heading, Notice, Panel, Table } from '@/components/ui';
 import EntityForm from '@/components/EntityForm';
@@ -11,7 +12,7 @@ import { RefundCalc, RefundDecision } from '@/components/V8Controls';
 
 export default async function DomesticWarranty() {
   const { user, ws } = await requireUser();
-  const fin = can(user.role, 'finance.view'), isMd = can(user.role, 'refund.approve'), today = todayISO(), rule = C.v8.refundRule;
+  const fin = await moneyOpen(user.role, 'domestic_payments'), isMd = can(user.role, 'refund.approve'), today = todayISO(), rule = C.v8.refundRule;
   const lookups = await v8Lookups(ws, user.role);
   const cases = await prisma.domesticCase.findMany({ where: { workspace: ws, handoverDate: { not: null } }, orderBy: { handoverDate: 'asc' } });
   const claims = fin ? await prisma.refundClaim.findMany({ where: { workspace: ws }, include: { domesticCase: true }, orderBy: { code: 'desc' } }) : [];

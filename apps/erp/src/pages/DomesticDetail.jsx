@@ -7,8 +7,8 @@ import { CaseForm, FeeAgreementForm, GuaranteeBadge, Notice, PaymentForm, Refund
 
 /** One sponsor case: overview, guarantee window, money (finance only), refund claims, documents, history. */
 export default function DomesticDetail() {
-  const { id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { can } = useAuth();
-  const fin = can('erp.finance'); const admin = can('erp.admin');
+  const { id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { can, moneyOpen } = useAuth();
+  const fin = moneyOpen('domestic_payments'); const admin = can('erp.admin');
   const [sp, setSp] = useSearchParams(); const tab = sp.get('tab') || 'overview';
   const c = useLoad(() => api.get(`/domestic/${id}`), [id]);
   const meta = useDomesticMeta();

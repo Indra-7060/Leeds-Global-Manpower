@@ -279,4 +279,4 @@ export function RefundCalc({ meta }) {
 }
 
 /** Finance-only helper: true when the signed-in user may see money. */
-export const useFinance = () => useAuth().can('erp.finance');
+export const useFinance = () => useAuth().moneyOpen('domestic_payments');

@@ -5,7 +5,7 @@ import { can } from '../../lib/roles';
 import { dateOnly, localDate, addDaysStr, today } from '../../lib/dates';
 import { C } from '../../../../src/lib/config';
 import { MONEY_ACTIONS } from '../../services/domestic';
-import { moduleMatrix } from '../../lib/moduleAccess';
+import { moduleClosed } from '../../lib/moduleAccess';
 import { activityVisible, type Role as LegacyRole } from '../../../../src/lib/access-config';
 
 /** activity_log rows about money: whole money modules, plus the money actions of modules that are otherwise open to everyone. */
@@ -35,14 +35,14 @@ r.get('/', async (req, res) => {
     prisma.activityLog.findMany({ where: recentWhere(ws, req.user), orderBy: { at: 'desc' }, take: 60, select: { id: true, at: true, text: true, app: true, entity: true, user: { select: { name: true } } } }),
   ]);
   // md / nitija / staff: also drop rows about modules the Managing Director closed for this role (same rule as the Next.js feeds)
-  const matrix = await moduleMatrix(req.user.role);
+  const matrix = req.matrix ?? null;
   const recentRows = (matrix ? recent.filter((a) => activityVisible(req.user.role as LegacyRole, matrix, a, { seeAllTasks: can(req.user.role, 'erp.tasks.assign'), seeMoney: hasFinance(req.user) && matrix.finance !== 'none' })) : recent)
     .slice(0, 12).map(({ entity: _e, ...a }) => a);
   const stage = Object.fromEntries(byStatus.map((g) => [g.status, g._count._all]));
   const groups = C.pipelineGroups.map((g) => ({ label: g.label, count: g.stages.reduce((s, k) => s + (stage[k] ?? 0), 0) }));
   groups.push({ label: 'Deployed', count: ['Arrived', 'Joined', 'Warranty'].reduce((s, k) => s + (stage[k] ?? 0), 0) });
   let finance: any;
-  if (hasFinance(req.user)) {
+  if (hasFinance(req.user) && !moduleClosed(req, 'finance')) { // G5: the month's totals belong to "Private Finance"
     const ym = localDate().slice(0, 7); const [y, m] = ym.split('-').map(Number);
     const rows = await prisma.financeEntry.groupBy({ by: ['direction'], where: { workspace: ws, division: 'labour', status: { not: 'CANCELLED' }, date: { gte: new Date(Date.UTC(y, m - 1, 1)), lt: new Date(Date.UTC(y, m, 1)) } }, _sum: { amount: true } });
     finance = { month: ym, outgoing: Number(rows.find((x) => x.direction === 'Outgoing')?._sum.amount ?? 0), incoming: Number(rows.find((x) => x.direction === 'Incoming')?._sum.amount ?? 0) };

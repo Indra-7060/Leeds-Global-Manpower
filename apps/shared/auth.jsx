@@ -1,32 +1,49 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { connectRealtime } from './realtime';
+import { isSessionEnded } from './api';
 import { Button, Card, CardBody, ErrorBox, Input, Loading, useForm, useToast } from './ui';
 
 const Ctx = createContext(null);
 export function AuthProvider({ api, children }) {
-  const [state, setState] = useState({ user: null, ready: false });
+  const [state, setState] = useState({ user: null, ready: false, startError: null });
   useEffect(() => connectRealtime(api), [api]);
-  useEffect(() => {
-    api.refresh().then((b) => setState({ user: b.user, ready: true })).catch(() => setState({ user: null, ready: true }));
-    return api.onToken((t) => { if (!t) setState((s) => ({ ...s, user: null })); });
+  const start = useCallback(() => {
+    setState({ user: null, ready: false, startError: null });
+    // Only a refused session sends the user to the sign-in page; a busy or unreachable server shows "try again" instead.
+    api.refresh().then((b) => setState({ user: b.user, ready: true, startError: null }))
+      .catch((e) => setState({ user: null, ready: true, startError: isSessionEnded(e) ? null : e }));
   }, [api]);
+  useEffect(() => {
+    start();
+    return api.onToken((t) => { if (!t) setState((s) => ({ ...s, user: null })); });
+  }, [api, start]);
   const login = useCallback(async (identifier, password) => {
     const b = await api.request('POST', '/auth/login', { identifier, password });
     api.setToken(b.accessToken); setState({ user: b.user, ready: true }); return b.user;
   }, [api]);
   const logout = useCallback(async () => { try { await api.post('/auth/logout'); } finally { api.setToken(null); setState({ user: null, ready: true }); } }, [api]);
   const reloadUser = useCallback(async () => { const b = await api.get('/auth/me'); setState({ user: b.user, ready: true }); }, [api]);
-  return <Ctx.Provider value={{ api, ...state, login, logout, reloadUser, can: (p) => !!state.user?.permissions?.includes(p) }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ api, ...state, retryStart: start, login, logout, reloadUser, can: (p) => !!state.user?.permissions?.includes(p),
+    // money shown inside another module's screens: erp.finance AND (md / nitija / staff) its money module not closed by the MD.
+    // Display only — the API applies the same rule and never sends the amounts.
+    moneyOpen: (moduleId) => !!state.user?.permissions?.includes('erp.finance') && (state.user?.access?.[moduleId] ?? 'full') !== 'none' }}>{children}</Ctx.Provider>;
 }
 export const useAuth = () => useContext(Ctx);
 export const useApi = () => useContext(Ctx).api;
 
 /** Signed-in area: forces the first-login password change. */
 export function RequireAuth({ children }) {
-  const { user, ready } = useAuth();
+  const { user, ready, startError, retryStart } = useAuth();
   const loc = useLocation();
   if (!ready) return <div className="min-h-screen"><Loading /></div>;
+  if (!user && startError) return (
+    <div className="mx-auto max-w-md px-4 py-20"><Card><CardBody>
+      <ErrorBox error={startError} />
+      <p className="mt-3 text-sm text-muted">You are still signed in. Wait a moment and try again.</p>
+      <Button className="mt-4" onClick={retryStart}>Try again</Button>
+    </CardBody></Card></div>
+  );
   if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
   if (user.mustChangePassword && loc.pathname !== '/change-password') return <Navigate to="/change-password" replace />;
   return children;

@@ -5,7 +5,8 @@ import { applyFilters, keywordReport, runReport } from '@/lib/domain/reports';
 import type { ReportResult } from '@/lib/domain/types';
 import { toCsv } from '@/lib/io/csv';
 import { toXlsx } from '@/lib/io/xlsx';
-import { accessError, activityFilter } from '@/lib/repo/access';
+import { accessError, activityFilter, loadMatrix } from '@/lib/repo/access';
+import { reportAccessError } from '@/lib/access-config';
 import { loadState } from '@/lib/repo/state';
 import { V8_REPORTS } from '@/lib/repo/reports-v8';
 import { audit } from '@/lib/repo/mutations-v8';
@@ -27,17 +28,21 @@ export async function GET(req: NextRequest) {
   const filters = { client: p.get('client') ?? 'All', country: p.get('country') ?? 'All', stage: p.get('stage') ?? 'All', today: todayISO() };
   const wanted = p.get('report') ?? '';
 
+  const matrix = await loadMatrix(ctx.user.role);
+  const refuse = (name: string) => { const e = reportAccessError(ctx.user.role, matrix, name); return e ? NextResponse.json({ error: e }, { status: 403 }) : null; };
   let res: ReportResult;
   const v8 = V8_REPORTS[wanted];
+  if (p.get('q') == null) { const r = refuse(wanted); if (r) return r; } // named report: refuse before any data is read
   if (v8) {
     if (v8.permission && !can(ctx.user.role, v8.permission)) return NextResponse.json({ error: 'This report is restricted to the Managing Director and Admin Manager.' }, { status: 403 });
     const out = await v8.build(actor);
     res = { name: wanted, columns: out.columns, rows: applyFilters(out.rows, filters) };
   } else {
     const state = await loadState(ctx.ws);
-    state.activity = state.activity.filter(await activityFilter(ctx.user.role)); // audit log: only modules this role may open
+    state.activity = state.activity.filter(await activityFilter(ctx.user.role, matrix)); // audit log: only modules this role may open
     res = p.get('q') != null ? keywordReport(p.get('q') ?? '', state, ctx.user.role) : runReport(wanted, state, filters, ctx.user.role);
   }
+  if (p.get('q') != null && res.name) { const r = refuse(res.name); if (r) return r; } // keyword request: the report it resolved to
   const division = p.get('division');
   if (division && division !== 'all') res.rows = res.rows.filter(x => x.division === division);
   if (res.error) return NextResponse.json({ error: res.error }, { status: /restricted/.test(res.error) ? 403 : 400 });

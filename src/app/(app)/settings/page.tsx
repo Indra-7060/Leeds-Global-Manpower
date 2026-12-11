@@ -11,7 +11,7 @@ import PasswordForm from './password-form';
 import UsersAdmin from './users-admin';
 import { ListEditor } from '@/components/V8Controls';
 import AccessMatrix from '@/components/AccessMatrix';
-import { loadAllMatrices } from '@/lib/repo/access';
+import { loadAllMatrices, moneyOpen } from '@/lib/repo/access';
 import { LEVEL_LABEL, MODULES } from '@/lib/access-config';
 import { LIST_KINDS } from '@/lib/repo/mutations-v8b';
 
@@ -26,7 +26,7 @@ export default async function SettingsPage() {
   const users = can(user.role, 'users.manage') ? await prisma.user.findMany({ orderBy: { id: 'asc' }, select: { id: true, email: true, name: true, role: true, active: true } }) : [];
   const counts: [string, number][] = [['Clients', s.clients.length], ['Orders', s.orders.length], ['Candidates', s.candidates.length], ['Visits', s.visits.length], ['Demand letters', s.demands.length], ['Agency allocations', s.allocations.length],
     ['Interviews', s.interviews.length], ['Travel records', s.tickets.length], ['Warranty cases', s.warranties.length], ['Domestic cases', s.domestic.length], ['Credential records', s.credentials.length],
-    ...(can(user.role, 'finance.view') ? [['Finance entries', s.finance.length] as [string, number]] : []), ['CV intake files', s.cvInbox.length]];
+    ...(await moneyOpen(user.role, 'finance') ? [['Finance entries', s.finance.length] as [string, number]] : []), ['CV intake files', s.cvInbox.length]];
   const checks: [string, number, string][] = [
     ['Candidates not linked to an order', s.candidates.filter(c => !c.order_id).length, '/candidates'],
     ['Orders with no linked candidates', s.orders.filter(o => !s.candidates.some(c => c.order_id === o.id)).length, '/orders'],

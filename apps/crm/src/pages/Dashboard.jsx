@@ -11,16 +11,17 @@ export default function Dashboard() {
   const admin = can('crm.admin');
   const data = d.data;
   const myOpen = data?.inProgress?.find((v) => v.userId === user.id);
+  const vh = !!data?.visitsHidden; // the MD closed "Visits & Follow-ups" for this role: no visit / follow-up figures
   return (
     <>
       <PageHeader title={`Hello, ${user.name.split(' ')[0]}`} subtitle={data ? `Today · ${new Date(data.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}` : ''}
-        actions={<><Button onClick={() => nav(myOpen ? `/visits/${myOpen.id}/check-out` : '/visits/check-in')}>{myOpen ? 'Check out of visit' : '📍 Check in at a company'}</Button></>} />
+        actions={vh ? null : <><Button onClick={() => nav(myOpen ? `/visits/${myOpen.id}/check-out` : '/visits/check-in')}>{myOpen ? 'Check out of visit' : '📍 Check in at a company'}</Button></>} />
       <ErrorBox error={d.error} />
       {!data ? <Loading /> : (
         <div className="flex flex-col gap-5">
           <div className="grid gap-4 lg:grid-cols-3">
             <OfficeCard compact />
-            {myOpen ? (
+            {vh ? null : myOpen ? (
               <Card className="border-primary/30 lg:col-span-2"><CardBody className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div><Badge tone="teal">Visit in progress</Badge><div className="mt-2 text-lg font-bold">{myOpen.client.name}</div><div className="text-sm text-muted">Checked in at {fmtTime(myOpen.checkInAt)} · {since(myOpen.checkInAt)}</div></div>
                 <Button onClick={() => nav(`/visits/${myOpen.id}/check-out`)}>Check out & write report</Button>
@@ -34,9 +35,11 @@ export default function Dashboard() {
           </div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             {admin && <Stat label="In office / field today" value={data.presentToday} tone="teal" onClick={() => nav('/attendance')} />}
+            {!vh && <>
             <Stat label="Visits today" value={data.visitsToday} tone="blue" onClick={() => nav('/visits')} />
             <Stat label="Follow-ups overdue" value={data.followUps.overdue} tone={data.followUps.overdue ? 'red' : 'green'} onClick={() => nav('/follow-ups?bucket=overdue')} />
             <Stat label="Follow-ups today" value={data.followUps.today} tone="amber" onClick={() => nav('/follow-ups?bucket=today')} />
+            </>}
             <Stat label="Leads with recruitment" value={(data.leads.PENDING || 0) + (data.leads.FAILED || 0)} hint={`${data.leads.TRANSFERRED || 0} converted to orders`} tone="gold" onClick={() => nav('/leads')} />
           </div>
           {admin && (
@@ -49,7 +52,7 @@ export default function Dashboard() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2"><b className="truncate">{e.executiveNo ? `#${e.executiveNo} ` : ''}{e.name}</b>{e.placeholder && <Badge tone="gold">Placeholder</Badge>}</div>
                       <div className="text-sm text-muted">{e.atCompany ? `At ${e.atCompany}` : e.office}</div>
-                      {!e.placeholder && <div className="mt-1 text-xs text-ink-2">{e.visitsToday} visit(s) completed today</div>}
+                      {!e.placeholder && !vh && <div className="mt-1 text-xs text-ink-2">{e.visitsToday} visit(s) completed today</div>}
                     </div>
                   </CardBody></Card>
                 ))}
@@ -59,7 +62,7 @@ export default function Dashboard() {
           <div className="grid gap-4 lg:grid-cols-2">
             <Card><CardBody>
               <h2 className="mb-2 font-bold">This month</h2>
-              <div className="grid grid-cols-2 gap-3 text-center"><div className="rounded-xl bg-surface-2 p-3"><div className="text-2xl font-bold">{data.month.visits}</div><div className="text-xs text-muted">completed visits</div></div><div className="rounded-xl bg-surface-2 p-3"><div className="text-2xl font-bold">{data.month.leads}</div><div className="text-xs text-muted">new leads</div></div></div>
+              <div className="grid grid-cols-2 gap-3 text-center">{!vh && <div className="rounded-xl bg-surface-2 p-3"><div className="text-2xl font-bold">{data.month.visits}</div><div className="text-xs text-muted">completed visits</div></div>}<div className="rounded-xl bg-surface-2 p-3"><div className="text-2xl font-bold">{data.month.leads}</div><div className="text-xs text-muted">new leads</div></div></div>
               {data.inProgress.length > 0 && admin && <><h3 className="mb-1 mt-4 text-sm font-semibold text-muted">Visits in progress</h3><ul className="text-sm">{data.inProgress.map((v) => <li key={v.id} className="flex justify-between py-1"><Link className="font-medium text-primary" to={`/visits/${v.id}`}>{v.user.name} · {v.client.name}</Link><span className="text-muted">{fmtTime(v.checkInAt)}</span></li>)}</ul></>}
             </CardBody></Card>
             <Card><CardBody>

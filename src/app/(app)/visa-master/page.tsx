@@ -1,6 +1,9 @@
 import { requireUser } from '@/lib/auth/dal';
 import { loadState } from '@/lib/repo/state';
 import { masterReport } from '@/lib/domain/metrics';
+import { reportAccessError } from '@/lib/access-config';
+import { loadMatrix } from '@/lib/repo/access';
+import { redirect } from 'next/navigation';
 import { uniqSorted } from '@/lib/util';
 import { Cards, Heading, Metric, Notice, Panel, Table } from '@/components/ui';
 import DownloadButton from '@/components/DownloadButton';
@@ -8,7 +11,10 @@ import DownloadButton from '@/components/DownloadButton';
 const B = ({ v }: { v: number }) => <b>{v}</b>;
 
 export default async function MasterReportPage({ searchParams }: { searchParams: Promise<{ country?: string; q?: string }> }) {
-  const { ws } = await requireUser();
+  const { user, ws } = await requireUser();
+  // same rule as the export of this report: the order and candidate figures need both modules open
+  const denied = reportAccessError(user.role, await loadMatrix(user.role), 'Master Recruitment Report');
+  if (denied) redirect('/?denied=' + encodeURIComponent('no access to the Master Recruitment Report (orders or candidates closed)'));
   const { country = 'All', q = '' } = await searchParams;
   const s = await loadState(ws);
   const m = masterReport(s, { country, query: q }), t = m.total;

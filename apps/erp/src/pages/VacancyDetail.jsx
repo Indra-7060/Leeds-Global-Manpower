@@ -8,13 +8,13 @@ import { FeeStatus, HistorySection, PlacementForm, PlacementStage, VacancyBadge,
 /** One corporate vacancy: details, status, its candidate placements, archive / delete (administrators), history. */
 export default function VacancyDetail() {
   const readOnly = useReadOnly(); // MD set Corporate to View only for this role: the status select saves at once, so it is disabled too
-  const { id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { can } = useAuth(); const meta = useCorpMeta();
+  const { id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { can, moneyOpen } = useAuth(); const meta = useCorpMeta();
   const v = useLoad(() => api.get(`/corporate/vacancies/${id}`), [id]);
   useRealtime(['corporate:vacancy:changed', 'corporate:placement:changed'], v.reload);
   const [edit, setEdit] = useState(false); const [adding, setAdding] = useState(false); const [archiving, setArchiving] = useState(false); const [busy, setBusy] = useState(false);
   if (v.error) return <ErrorBox error={v.error} />;
   if (!v.data) return <Loading />;
-  const x = v.data; const admin = can('erp.admin'); const fin = can('erp.finance'); const locked = !!x.archivedAt;
+  const x = v.data; const admin = can('erp.admin'); const fin = moneyOpen('corporate_fees'); const locked = !!x.archivedAt;
   const setStatus = async (status) => {
     if (status === x.status || !window.confirm(`Change ${x.code} from “${x.status}” to “${status}”?`)) return;
     setBusy(true);

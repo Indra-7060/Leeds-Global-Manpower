@@ -3,6 +3,8 @@ import { requireUser } from '@/lib/auth/dal';
 import { loadState } from '@/lib/repo/state';
 import { keywordReport } from '@/lib/domain/reports';
 import { can } from '@/lib/config';
+import { reportAccessError } from '@/lib/access-config';
+import { loadMatrix } from '@/lib/repo/access';
 import { Cards, Heading, Metric, Notice, Panel, Table } from '@/components/ui';
 import DownloadButton from '@/components/DownloadButton';
 
@@ -12,7 +14,11 @@ export default async function AiReportsPage({ searchParams }: { searchParams: Pr
   const { user, ws } = await requireUser();
   const { q } = await searchParams;
   const s = await loadState(ws), canFin = can(user.role, 'finance.export');
-  const res = q ? keywordReport(q, s, user.role) : null;
+  const matrix = await loadMatrix(user.role);
+  let res = q ? keywordReport(q, s, user.role) : null;
+  // same rule as /api/export: the report a request resolves to is shown only if every module it reads is open for the role
+  const denied = res && !res.error ? reportAccessError(user.role, matrix, res.name) : null;
+  if (res && denied) res = { name: res.name, columns: [], rows: [], error: denied };
   const presets = ['QVC pending', 'Flight pending', 'Visa printed', 'All candidates', 'All manpower orders', ...(canFin ? ['All finance transactions'] : [])];
   const imported = (arr: { _src?: unknown }[]) => arr.filter(x => x._src).length;
   return (

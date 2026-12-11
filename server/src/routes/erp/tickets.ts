@@ -186,6 +186,11 @@ async function save(req: Request, mode: 'create' | 'upsert') {
     if (!TRAVEL_STAGES.includes(c.status)) throw notEligible(c);
     const existing = await tx.travelRecord.findUnique({ where: { candidateId: c.id } });
     if (existing && mode === 'create') throw conflict('This candidate already has a travel record.', { id: existing.id });
+    // Same rule as the other V4 date pairs (contract signed/expiry, warranty start/expiry, domestic arrival/handover): a worker
+    // cannot arrive before the flight leaves. Compared with the dates already stored when only one side is being changed.
+    const dep = x.departureDate !== undefined ? x.departureDate : iso(existing?.departureDate ?? c.flightDate ?? null);
+    const arr = x.arrivalDate !== undefined ? x.arrivalDate : iso(existing?.arrivalDate ?? null);
+    if (dep && arr && arr < dep) throw badRequest('Please correct the highlighted fields', { arrivalDate: 'Arrival date cannot be before the flight / departure date.' });
     const fields: Record<string, unknown> = {
       ticketBy, airline: x.airline, flightNo: x.flightNo === undefined ? undefined : x.flightNo || null, flight: x.flight, pnr: x.pnr, route: x.route,
       departureDate: x.departureDate === undefined ? undefined : dateOnly(x.departureDate), arrivalDate: x.arrivalDate === undefined ? undefined : dateOnly(x.arrivalDate),

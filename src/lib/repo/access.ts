@@ -16,6 +16,15 @@ export async function activityFilter(role: Role, matrix?: Matrix) {
   const opts = { seeAllTasks: can(role, 'tasks.assign'), seeMoney: can(role, 'finance.view') && m.finance !== 'none' };
   return (row: { entity?: string | null; text?: string | null }) => activityVisible(role, m, row, opts);
 }
+/**
+ * Money that is shown inside another module's screens (a domestic case's fee and balance, a placement's fee, …) may be shown only
+ * if the role holds finance.view AND the money module it belongs to is not closed for the role (G6 of the 2026-12-11 review).
+ */
+export async function moneyOpen(role: Role, moduleId: 'finance' | 'domestic_payments' | 'corporate_fees' | 'service_fees', matrix?: Matrix): Promise<boolean> {
+  if (!can(role, 'finance.view')) return false;
+  const m = matrix ?? await loadMatrix(role);
+  return (m[moduleId] ?? 'none') !== 'none';
+}
 export async function loadAllMatrices(): Promise<Record<Role, Matrix>> {
   const rows = await prisma.roleAccess.findMany();
   const by = (role: Role) => buildMatrix(role, Object.fromEntries(rows.filter(r => r.role === role && (LEVELS as string[]).includes(r.level)).map(r => [r.module, r.level as Level])));

@@ -5,7 +5,8 @@ import { v8Lookups } from '@/lib/repo/lookups-v8';
 import { prisma } from '@/lib/db';
 import { domestic } from '@/lib/domain/metrics';
 import * as V from '@/lib/domain/v8';
-import { C, can } from '@/lib/config';
+import { C } from '@/lib/config';
+import { moneyOpen } from '@/lib/repo/access';
 import { mask } from '@/lib/crypto';
 import { money, todayISO, uniqSorted } from '@/lib/util';
 import { Badge, Cards, Flow, Heading, Metric, Notice, Panel } from '@/components/ui';
@@ -15,7 +16,7 @@ import { AdvanceButton, DeleteButton } from '@/components/RowButtons';
 
 export default async function DomesticPage() {
   const { user, ws } = await requireUser();
-  const fin = can(user.role, 'finance.view'), today = todayISO();
+  const fin = await moneyOpen(user.role, 'domestic_payments'), today = todayISO();
   const s = await loadState(ws);
   const lookups = { ...buildLookups(s), ...(await v8Lookups(ws, user.role)) };
   const m = domestic(s);

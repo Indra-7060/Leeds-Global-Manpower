@@ -2,6 +2,7 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { hasFinance, isErpAdmin } from '../../lib/auth';
+import { moduleClosed } from '../../lib/moduleAccess';
 import { can } from '../../lib/roles';
 import { parse, reqStr, optStr, optDate, optNum, reqDate, optId } from '../../lib/validate';
 import { intId, paging, paged, sendCsv } from '../../lib/http';
@@ -31,7 +32,8 @@ import {
 const r = Router();
 const ENTITY = 'domestic';
 const NO_FINANCE = 'Fees, payments and refund claims are restricted to users with finance access.';
-const fin = (req: Request) => hasFinance(req.user);
+// money also needs "Sponsor Payments & Refunds" open for md / nitija / staff (G6 of the 2026-12-11 review)
+const fin = (req: Request) => hasFinance(req.user) && !moduleClosed(req, 'domestic_payments');
 const needFinance = (req: Request) => { if (!fin(req)) throw forbidden(NO_FINANCE); };
 const changed = (id: number) => emitApp('ERP', 'domestic:changed', { id });
 const money = (x: unknown) => Math.round(Number(x ?? 0) * 100) / 100;

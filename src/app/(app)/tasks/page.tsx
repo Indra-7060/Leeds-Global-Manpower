@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { computeAlerts } from '@/lib/domain/alerts';
 import * as V from '@/lib/domain/v8';
 import { C, can } from '@/lib/config';
+import { moneyOpen } from '@/lib/repo/access';
 import { dateToISO, diffDays, todayISO } from '@/lib/util';
 import { Badge, Cards, Heading, Metric, Notice, Panel, Table } from '@/components/ui';
 import EntityForm from '@/components/EntityForm';
@@ -13,7 +14,7 @@ import { TaskToggle } from '@/components/V8Controls';
 
 export default async function TasksPage() {
   const { user, ws } = await requireUser();
-  const today = todayISO(), assign = can(user.role, 'tasks.assign'), fin = can(user.role, 'finance.view');
+  const today = todayISO(), assign = can(user.role, 'tasks.assign'), fin = await moneyOpen(user.role, 'corporate_fees'); // placement-fee reminders
   const lookups = await v8Lookups(ws, user.role);
   const tasks = await prisma.task.findMany({ where: { workspace: ws, ...(assign ? {} : { OR: [{ assigneeId: user.userId }, { createdById: user.userId }] }) }, include: { assignee: true }, orderBy: [{ status: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }] });
   const st = tasks.map(t => ({ t, state: V.taskState({ status: t.status, dueDate: dateToISO(t.dueDate) }, today) }));

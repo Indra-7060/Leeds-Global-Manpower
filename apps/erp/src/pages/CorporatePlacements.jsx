@@ -7,7 +7,7 @@ import { FeeStatus, PlacementForm, PlacementStage, companyLabel, searchCorporate
 
 /** 6 · Corporate — candidate placements, local Qatar and overseas, from shortlist to confirmed joining (Next.js /corporate/candidates). */
 export default function CorporatePlacements() {
-  const nav = useNavigate(); const toast = useToast(); const meta = useCorpMeta(); const { can } = useAuth(); const fin = can('erp.finance');
+  const nav = useNavigate(); const toast = useToast(); const meta = useCorpMeta(); const { can, moneyOpen } = useAuth(); const fin = moneyOpen('corporate_fees');
   const [q, setQ] = useState({ q: '', stage: '', source: '', archived: '', sort: '', page: 1 });
   const [co, setCo] = useState(null); const [vac, setVac] = useState(null);
   const qs = new URLSearchParams(Object.entries({ ...q, clientId: co?.id || '', vacancyId: vac?.id || '' }).filter(([, v]) => v)).toString();

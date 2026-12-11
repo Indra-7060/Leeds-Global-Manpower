@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth/dal';
 import { loadState } from '@/lib/repo/state';
-import { activityFilter } from '@/lib/repo/access';
+import { activityFilter, loadMatrix } from '@/lib/repo/access';
+import { reportAccessError } from '@/lib/access-config';
 import { computeAlerts } from '@/lib/domain/alerts';
 import { runReport } from '@/lib/domain/reports';
 import { roleLabel } from '@/lib/config';
@@ -17,8 +18,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const { user, ws } = await requireUser();
   const { preview } = await searchParams;
   const s = await loadState(ws), alerts = computeAlerts(s);
-  s.activity = s.activity.filter(await activityFilter(user.role)); // audit log: only modules this role may open
-  const pv = preview && PLANNED.some(p => p[0] === preview) ? runReport(preview, s, { today: todayISO() }, user.role) : null;
+  const matrix = await loadMatrix(user.role);
+  s.activity = s.activity.filter(await activityFilter(user.role, matrix)); // audit log: only modules this role may open
+  const pvDenied = preview && PLANNED.some(p => p[0] === preview) ? reportAccessError(user.role, matrix, preview) : null; // same rule as /api/export
+  const pv = preview && !pvDenied && PLANNED.some(p => p[0] === preview) ? runReport(preview, s, { today: todayISO() }, user.role) : null;
   return (
     <>
       <Heading title="Reports, Reminders & Audit" desc="Management-wide reports and pending operational actions" />
@@ -27,6 +30,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           ['All Clients Visa Summary', 'One-page company-wise visa position', <span key="m" className="row"><Link className="btn secondary small" href="/visa-master">Open</Link><DownloadButton url={`/api/export?report=${enc('Master Recruitment Report')}`} label="Export" cls="ghost small" /></span>],
           ...PLANNED.map(([n, p]) => [n, p, <span key={n} className="row"><Link className="btn secondary small" href={`/reports?preview=${enc(n)}`}>Preview</Link><DownloadButton url={`/api/export?report=${enc(n)}`} label="Export" cls="ghost small" /></span>])]} />
       </Panel>
+      {pvDenied && <Notice>{pvDenied}</Notice>}
       {pv && <Panel title={`Preview — ${pv.name}`} actions={<DownloadButton url={`/api/export?report=${enc(pv.name)}`} label="⇩ Export CSV" />}>
         <p className="muted">{pv.rows.length} record(s)</p>
         <Table head={pv.columns.map(c => c.label)} rows={pv.rows.slice(0, 100).map(r => pv.columns.map(c => String(r[c.key] ?? '')))} empty="No matching records." /></Panel>}

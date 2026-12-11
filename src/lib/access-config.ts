@@ -81,6 +81,43 @@ export type Matrix = Record<string, Level>;
 export const buildMatrix = (role: Role, stored: Record<string, Level> = {}): Matrix => Object.fromEntries(MODULES.map(m => [m.id, resolve(role, m, stored[m.id])]));
 
 /**
+ * Reports and exports (GET /api/export, every format). A report may be run only if the role can at least VIEW every module whose
+ * records it shows — a level the MD lowers to "No access" therefore also closes that module's reports. Restrict-only: the role
+ * permissions on money and contract reports (finance.export, contracts.view) still apply first, and at the standard levels nothing
+ * changes. Exporting is reading, so "View only" is enough. A report name missing here is refused (tests keep this list complete).
+ */
+export const REPORT_MODULES: Record<string, string[]> = {
+  // candidates and their stages
+  'Candidate List': ['candidates'], 'QVC Pending': ['candidates'], 'RTP Pending': ['candidates'], 'Visa Printed': ['candidates'], 'Flight Pending': ['candidates'],
+  Arrived: ['candidates'], Joined: ['candidates'], 'Selected Candidates': ['candidates'], 'Rejected Candidates': ['candidates'],
+  'Deployment Schedule': ['candidates'], 'Agency Candidates': ['candidates', 'agencies'],
+  'Interview Schedule': ['interviews'], 'Interview Attendance': ['interviews'],
+  'Tickets Issued': ['tickets'], 'Arrival Schedule': ['tickets'],
+  'Order Progress': ['orders'], 'Open Orders': ['orders'], 'All Orders': ['orders'], 'Country-wise Recruitment': ['orders', 'candidates'],
+  'Master Recruitment Report': ['orders', 'candidates'],
+  'Agency Deployment': ['agencies'], 'Agent Performance': ['agencies'],
+  'Warranty Cases': ['warranty'], 'Warranty Expiry': ['warranty'],
+  'Demand Letters': ['demands'], 'Demand & Sales Visits': ['clients', 'visits'],
+  'Domestic Worker Cases': ['domestic'], 'Domestic Sponsor Cases': ['domestic'], 'Domestic Warranty': ['domestic'],
+  'Corporate Vacancies': ['corporate'], 'Corporate Placements': ['corporate'],
+  'CV Intake': ['cv_inbox'], Tasks: ['tasks'],
+  'Audit Log': [], // rows are already filtered per module (activityVisible)
+  // money and contracts (G1 / G2 of the 2026-12-11 review)
+  'Private Finance': ['finance'], 'Receipts Ledger': ['finance'], 'Agency Deposits': ['finance'],
+  'Domestic Balances': ['domestic_payments'], 'Domestic Collections': ['domestic_payments'], 'Refund Claims': ['domestic_payments'],
+  'Placement Fees': ['corporate_fees'], 'Service Charges': ['service_fees'],
+  'Contract Expiry': ['contracts'],
+};
+/** null = the role may run the report; otherwise the message to show. The Managing Director is always allowed. */
+export function reportAccessError(role: Role, matrix: Matrix, report: string): string | null {
+  if (role === 'md') return null;
+  const mods = REPORT_MODULES[report];
+  if (!mods) return `The report “${report}” has no access rule — ask the Managing Director.`;
+  const closed = mods.find(id => (matrix[id] ?? 'none') === 'none');
+  return closed ? `Your role has no access to “${MODULES.find(m => m.id === closed)?.label ?? closed}”, so this report cannot be exported.` : null;
+}
+
+/**
  * Activity feeds (dashboard "Recent activity", Reports → activity log, ERP dashboard) show a row only if the reader may open the
  * module it is about. Entity names as written by the Next.js app (src/lib/repo) and by the ERP API (server/src).
  */

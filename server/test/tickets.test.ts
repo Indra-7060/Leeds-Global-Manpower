@@ -97,6 +97,18 @@ describe('travel record: create / read / update with every V4 field', () => {
     await team.put(`/tickets/candidates/${c.id}/travel`, { departureDate: full.departureDate, flightNo: 'QR 641' });
   });
 
+  it('refuses an arrival date before the flight date, also when only one of the two is changed (release testing 2026-12-11)', async () => {
+    const x = await cand('Visa Printed');
+    const both = await team.post(`/tickets/candidates/${x.id}/travel`, { departureDate: addDaysStr(today, 9), arrivalDate: addDaysStr(today, 8) });
+    expect(both.status).toBe(400);
+    expect(both.body.error.details.arrivalDate).toBe('Arrival date cannot be before the flight / departure date.');
+    expect((await team.post(`/tickets/candidates/${x.id}/travel`, { departureDate: addDaysStr(today, 9), arrivalDate: addDaysStr(today, 9) })).status).toBe(201);
+    expect((await team.put(`/tickets/candidates/${x.id}/travel`, { arrivalDate: addDaysStr(today, 7) })).status).toBe(400);
+    expect((await team.put(`/tickets/candidates/${x.id}/travel`, { departureDate: addDaysStr(today, 10) })).status).toBe(400);
+    expect((await team.put(`/tickets/candidates/${x.id}/travel`, { arrivalDate: addDaysStr(today, 10) })).status).toBe(200);
+    expect((await team.put(`/tickets/candidates/${x.id}/travel`, { arrivalDate: null })).status).toBe(200);
+  });
+
   it('a ticket date saved in the nine-step tracker shows as the flight date (Express PUT /candidates/:id/process keeps them in step)', async () => {
     const d = addDaysStr(today, 5);
     expect((await team.put(`/candidates/${c.id}/process`, { ticketDate: d, ticketStatus: 'IN_PROGRESS' })).status).toBe(200);
