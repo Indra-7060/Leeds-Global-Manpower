@@ -51,7 +51,7 @@ export function TaskForm({ task, preset, onClose, onSaved }) {
     try { onSaved(task ? await api.put(`/tasks/${task.id}`, body) : await api.post('/tasks', body)); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={task ? `Edit ${task.code}` : 'New task'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!m} onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={task ? `Edit ${task.code}` : 'New task'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!m} onClick={save}>Save</Button></>}>
       <div className="flex flex-col gap-3">
         <ErrorBox error={meta.error} />
         <Input label="Task" required maxLength={200} value={v.title} onChange={set('title')} error={f.title} />

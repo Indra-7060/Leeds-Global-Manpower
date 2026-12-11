@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { prisma } from '../src/db';
-import { app, makeUser, login, PASSWORD } from './helpers';
+import { app, makeUser, login, PASSWORD, uid } from './helpers';
 
 /**
  * The three original login roles (md / nitija / staff) in the Recruitment ERP and CRM APIs:
@@ -89,5 +89,131 @@ describe('the Managing Director’s Roles & Access matrix is enforced by the API
     await reset();
     for (const u of ['/tickets/summary', '/warranty/summary', '/demand-letters/summary']) expect((await staff.get(u)).status, u).toBe(200);
     expect((await nitija.get('/service-fees/summary')).status).toBe(200);
+  });
+});
+
+describe('ERP file downloads follow the matrix (md / nitija / staff)', () => {
+  const doc = (o: Record<string, unknown>) => ({ category: 'OTHER', clientId: null, visitId: null, orderId: null, candidateId: null, cvIntakeId: null, ...o }) as any;
+  it('maps each attached record to its module; contract categories win', async () => {
+    const { documentModule } = await import('../src/services/fileAccess');
+    expect(documentModule(doc({ candidateId: 1 }))).toBe('candidates');
+    expect(documentModule(doc({ domesticCaseId: 1, category: 'DOMESTIC_CONTRACT' }))).toBe('contracts');
+    expect(documentModule(doc({ warrantyCaseId: 1 }))).toBe('warranty');
+    expect(documentModule(doc({ orderId: 1 }))).toBe('orders');
+  });
+  it('refuses a file only when every ERP record it belongs to is a closed module', async () => {
+    const { matrixFileRefusal } = await import('../src/services/fileAccess');
+    expect(matrixFileRefusal(null, [doc({ candidateId: 1 })])).toBeNull(); // MD / ERP-only roles: no matrix
+    expect(matrixFileRefusal({ candidates: 'view' }, [doc({ candidateId: 1 })])).toBeNull(); // view-only may open files
+    expect(matrixFileRefusal({ candidates: 'none' }, [doc({ candidateId: 1 })])).toMatch(/no access/);
+    expect(matrixFileRefusal({ candidates: 'none', orders: 'edit' }, [doc({ candidateId: 1 }), doc({ orderId: 2 })])).toBeNull();
+  });
+});
+
+describe('Marketing CRM: companies, visits and follow-ups follow the same matrix (md / nitija)', () => {
+  let crmMd: any, crmNitija: any, crmAdmin: any;
+  beforeAll(async () => {
+    const [a, b, c] = await Promise.all([makeUser('md'), makeUser('nitija'), makeUser('mkt_admin')]);
+    crmMd = await login('crm', a.username!); crmNitija = await login('crm', b.username!); crmAdmin = await login('crm', c.username!);
+  });
+  afterAll(reset);
+  it('standard levels change nothing: MD and Admin Manager open all three, and carry the matrix', async () => {
+    for (const s of [crmMd, crmNitija]) for (const u of ['/companies', '/visits', '/follow-ups']) expect((await s.get(u)).status, `${s.user.role} ${u}`).toBe(200);
+    expect(crmNitija.user.access).toMatchObject({ clients: 'full', visits: 'full' });
+    expect(crmAdmin.user.access).toBeUndefined();
+  });
+  it('a lowered level for the Admin Manager holds in the CRM too', async () => {
+    await setLevel('nitija', 'clients', 'view');
+    expect((await crmNitija.get('/companies')).status).toBe(200);
+    const res = await crmNitija.post('/companies', {});
+    expect(res.status).toBe(403);
+    expect(res.body.error.message).toMatch(/View only.*Client CRM/);
+    await setLevel('nitija', 'visits', 'none');
+    expect((await crmNitija.get('/visits')).status).toBe(403);
+    expect((await crmNitija.get('/follow-ups')).status).toBe(403);
+    expect((await crmNitija.post('/follow-ups', {})).status).toBe(403);
+  });
+  it('the MD and the CRM-only roles are never affected', async () => {
+    await setLevel('nitija', 'clients', 'none');
+    expect((await crmMd.post('/companies', {})).status).toBe(400); // past the matrix, stopped by validation
+    expect((await crmAdmin.get('/companies')).status).toBe(200);
+    expect((await crmAdmin.get('/visits')).status).toBe(200);
+    await reset();
+    expect((await crmNitija.get('/companies')).status).toBe(200);
+  });
+});
+
+describe('a password change or reset in any app ends ERP / CRM sign-ins at once', () => {
+  it('an access token issued before the password changed is refused; refresh sessions ended by a reset cannot be used', async () => {
+    const u = await makeUser('staff');
+    const s = await login('erp', u.username!);
+    expect((await s.get('/auth/me')).status).toBe(200);
+    // What the Next.js password reset does (src/lib/repo/mutations-3.ts): new hash + end every refresh session.
+    await prisma.user.update({ where: { id: u.id }, data: { passwordHash: '$2b$10$' + 'x'.repeat(53) } });
+    await prisma.refreshSession.updateMany({ where: { userId: u.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    const res = await s.get('/auth/me');
+    expect(res.status).toBe(401);
+    expect(res.body.error.message).toMatch(/password was changed/);
+    expect((await s.agent.post('/api/erp/auth/refresh')).status).toBe(401);
+  });
+  it('the ERP / CRM own password change keeps only the device that changed it', async () => {
+    const u = await makeUser('nitija');
+    const a = await login('crm', u.username!); const b = await login('crm', u.username!);
+    expect((await a.post('/auth/change-password', { currentPassword: PASSWORD, newPassword: 'Another-Password-456' })).status).toBe(200);
+    expect((await a.get('/auth/me')).status).toBe(401); // old access token: password version changed …
+    const fresh = await a.agent.post('/api/crm/auth/refresh'); // … the same device refreshes with its kept session
+    expect(fresh.status).toBe(200);
+    expect((await b.get('/auth/me')).status).toBe(401);
+    expect((await b.agent.post('/api/crm/auth/refresh')).status).toBe(401); // other device ended
+  });
+});
+
+describe('direct file-ID access (/files/:id) for the three roles', () => {
+  const ws = 'demo'; // the test API's default workspace (separate _test database)
+  let companyFile: number, contractFile: number, cardFile: number, loose: number, otherWs: number, s: any, n: any, crmN: any;
+  const mkFile = async (workspace = ws) => (await prisma.fileObject.create({ data: { workspace, storageKey: `rm-test/${uid()}`, originalName: 'x.pdf', mime: 'application/pdf', size: 1, sha256: 'x'.repeat(64) } })).id;
+  beforeAll(async () => {
+    const name = `RM Files ${uid()}`;
+    const c = await prisma.client.create({ data: { workspace: ws, name, nameKey: name.toLowerCase(), segment: 'Both' } });
+    companyFile = await mkFile(); contractFile = await mkFile(); cardFile = await mkFile(); loose = await mkFile(); otherWs = await mkFile('live');
+    await prisma.document.createMany({ data: [
+      { workspace: ws, category: 'OTHER', fileId: companyFile, clientId: c.id },
+      { workspace: ws, category: 'DOMESTIC_CONTRACT', fileId: contractFile, clientId: c.id },
+      { workspace: ws, category: 'VISITING_CARD', fileId: cardFile, clientId: c.id },
+      { workspace: 'live', category: 'OTHER', fileId: otherWs, clientId: c.id },
+    ] });
+    const [a, b] = await Promise.all([makeUser('staff'), makeUser('nitija')]);
+    s = await login('erp', a.username!); n = await login('erp', b.username!); crmN = await login('crm', b.username!);
+  });
+  afterAll(reset);
+  const opened = async (sess: any, id: number) => { const r = await sess.get(`/files/${id}`); return r.status === 404 && /stored file is missing/.test(r.body.error.message); };
+  // 404 "stored file missing" = authorization passed (the test has no stored bytes); 403 = refused before reading the file.
+  it('standard levels: company file opens, signed contract refused for staff, unattached file refused, other workspace not found', async () => {
+    expect(await opened(s, companyFile)).toBe(true);
+    expect((await s.get(`/files/${contractFile}`)).status).toBe(403);
+    expect(await opened(n, contractFile)).toBe(true);
+    expect((await s.get(`/files/${loose}`)).status).toBe(403);
+    expect((await s.get(`/files/${otherWs}`)).body.error.message).toMatch(/File not found/);
+    expect((await s.get(`/files/${cardFile}`)).status).toBe(403); // visiting card = CRM file
+  });
+  it('a module closed by the MD closes its files too, in the ERP and the CRM', async () => {
+    await setLevel('staff', 'clients', 'none');
+    expect((await s.get(`/files/${companyFile}`)).status).toBe(403);
+    await setLevel('nitija', 'clients', 'view');
+    expect(await opened(n, companyFile)).toBe(true); // view only may open files
+    expect(await opened(crmN, cardFile)).toBe(true);
+    await setLevel('nitija', 'clients', 'none');
+    expect((await n.get(`/files/${companyFile}`)).status).toBe(403);
+    expect((await crmN.get(`/files/${cardFile}`)).status).toBe(403);
+  });
+});
+
+describe('ERP "Client visits" list follows the Visits module', () => {
+  it('open at standard levels, closed when the MD closes Visits for the role', async () => {
+    const u = await makeUser('staff'); const s = await login('erp', u.username!);
+    expect((await s.get('/leads/client-visits')).status).toBe(200);
+    await setLevel('staff', 'visits', 'none');
+    expect((await s.get('/leads/client-visits')).status).toBe(403);
+    await reset();
   });
 });

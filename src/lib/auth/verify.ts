@@ -27,7 +27,7 @@ export function passwordVersion(passwordHash: string): string {
  */
 export async function verifiedUser(s: Session | null): Promise<(Session & { mustChangePassword: boolean }) | null> {
   if (!s || !Number.isInteger(s.userId)) return null;
-  const u = await prisma.user.findUnique({ where: { id: s.userId }, select: { id: true, active: true, role: true, name: true, email: true, passwordHash: true, mustChangePassword: true } });
-  if (!u || !u.active || !C.roles.some(r => r.id === u.role) || !s.pv || s.pv !== passwordVersion(u.passwordHash)) return null;
+  const u = await prisma.user.findUnique({ where: { id: s.userId }, select: { id: true, active: true, placeholder: true, role: true, name: true, email: true, passwordHash: true, mustChangePassword: true } });
+  if (!u || !u.active || u.placeholder || !C.roles.some(r => r.id === u.role) || !s.pv || s.pv !== passwordVersion(u.passwordHash)) return null;
   return { userId: u.id, role: u.role as Session['role'], name: u.name, email: u.email, pv: s.pv, mustChangePassword: u.mustChangePassword };
 }

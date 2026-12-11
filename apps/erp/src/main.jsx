@@ -45,7 +45,7 @@ import ServiceFeeTermDetail from './pages/ServiceFeeTermDetail';
 const nav = [
   { to: '/', label: 'Dashboard', short: 'Home', icon: '◧', mobile: true },
   { section: '1 · Demand' },
-  { to: '/client-visits', label: 'Client visits', icon: '📍' },
+  { to: '/client-visits', label: 'Client visits', icon: '📍', module: 'visits' },
   { to: '/leads', label: 'Marketing leads', short: 'Leads', icon: '➜', mobile: true },
   { to: '/companies', module: 'clients', label: 'Companies', icon: '🏢' },
   { to: '/orders', module: 'orders', label: 'Orders', icon: '📋', mobile: true },

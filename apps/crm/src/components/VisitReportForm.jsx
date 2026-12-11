@@ -113,7 +113,7 @@ export function VisitReportForm({ mode, visit, onSubmit, submitLabel, onCancel, 
       </Section>
       <div className="no-print sticky bottom-16 z-10 -mx-4 flex gap-2 border-t border-line bg-bg/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 lg:bottom-0">
         <Button type="submit" size="lg" loading={busy} className="flex-1 sm:flex-none">{submitLabel}</Button>
-        {onCancel && <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>}
+        {onCancel && <Button safe type="button" variant="ghost" onClick={onCancel}>Cancel</Button>}
       </div>
     </form>
   );

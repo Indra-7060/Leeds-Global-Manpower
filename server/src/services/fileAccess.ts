@@ -48,3 +48,29 @@ export function fileRefusal(app: App, user: User, file: { uploadedById: number |
   const own = file.uploadedById === user.id || crm.some((d) => d.visit?.userId === user.id || d.clientId != null);
   return own ? null : 'You cannot open this file';
 }
+
+/** Matrix module a document belongs to (ERP side); contracts by category first. */
+export function documentModule(d: FileDoc): string | null {
+  if (CONTRACT_CATEGORIES.includes(d.category)) return 'contracts';
+  if (d.candidateId != null) return 'candidates';
+  if (d.cvIntakeId != null) return 'cv_inbox';
+  if (d.warrantyCaseId != null) return 'warranty';
+  if (d.demandLetterId != null) return 'demands';
+  if (d.domesticCaseId != null) return 'domestic';
+  if (d.placementId != null) return 'corporate';
+  if (d.orderId != null) return 'orders';
+  if (d.clientId != null) return 'clients';
+  return null;
+}
+/** CRM side: visit cards and visit documents → "Visits & Follow-ups"; company documents → "Client CRM". */
+export const crmDocumentModule = (d: FileDoc): string | null => (d.visitId != null ? 'visits' : d.clientId != null ? 'clients' : null);
+/**
+ * md / nitija / staff: a file is refused when EVERY record of that app it is attached to belongs to a module the Managing Director
+ * closed for the role (Roles & Access). Only restricts; fileRefusal above still applies first. View only may open files.
+ */
+export function matrixFileRefusal(matrix: Record<string, string> | null, docs: FileDoc[], app: App = 'ERP'): string | null {
+  if (!matrix) return null;
+  const mods = app === 'ERP' ? docs.filter(isErpDocument).map(documentModule) : docs.filter(isCrmDocument).map(crmDocumentModule);
+  if (mods.length && mods.every((m) => m && (matrix[m] ?? 'none') === 'none')) return 'Your role has no access to the module this file belongs to.';
+  return null;
+}

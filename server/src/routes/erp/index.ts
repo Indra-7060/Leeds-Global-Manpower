@@ -28,6 +28,7 @@ r.use(requireAuth('ERP'));
 r.use('/', commonRouter('ERP'));
 r.use('/users', usersRouter('ERP'));
 r.use('/dashboard', dashboard);
+r.use('/leads/client-visits', mod('visits')); // same visit records as "Visits & Follow-ups" (read-only list)
 r.use('/leads', leads);            // 1–2: client visits & marketing leads → orders
 r.use('/companies', mod('clients'), companies);    // 3: companies first
 r.use('/orders', mod('orders'), orders);          //    then orders

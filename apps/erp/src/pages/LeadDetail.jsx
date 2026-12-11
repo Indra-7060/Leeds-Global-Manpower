@@ -37,7 +37,7 @@ export default function LeadDetail() {
           <ul className="divide-y divide-line text-sm">{x.requirements.map((r) => <li key={r.id} className="flex justify-between py-2"><span>{r.quantity} × <b>{r.trade}</b> {r.nationality && `· ${r.nationality}`} {r.salary && `· ${fmtMoney(r.salary)}`}</span>{r.order ? <Link to={`/orders/${r.order.id}`}><Badge tone="green">{r.order.code}</Badge></Link> : <Badge>no order</Badge>}</li>)}</ul>
         </CardBody></Card>
       )}
-      <Modal open={returning} onClose={() => setReturning(false)} title="Return lead to marketing" footer={<><Button variant="secondary" onClick={() => setReturning(false)}>Cancel</Button><Button disabled={!reason.trim()} onClick={ret}>Return</Button></>}>
+      <Modal open={returning} onClose={() => setReturning(false)} title="Return lead to marketing" footer={<><Button safe variant="secondary" onClick={() => setReturning(false)}>Cancel</Button><Button disabled={!reason.trim()} onClick={ret}>Return</Button></>}>
         <Textarea label="What is missing or needs changing?" required value={reason} onChange={(e) => setReason(e.target.value)} />
       </Modal>
     </div>

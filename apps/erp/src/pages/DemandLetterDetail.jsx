@@ -95,7 +95,7 @@ function UploadLetter({ letter, replacing, onClose, onSaved }) {
     try { onSaved(await api.upload(`/demand-letters/${letter.id}/documents`, fd)); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={replacing ? `Replace letter of ${letter.code}` : `Upload letter for ${letter.code}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!file} onClick={save}>Upload</Button></>}>
+    <Modal open onClose={onClose} title={replacing ? `Replace letter of ${letter.code}` : `Upload letter for ${letter.code}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!file} onClick={save}>Upload</Button></>}>
       <div className="flex flex-col gap-3">
         <Input label="File (PDF, image or Word)" required type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(e) => setFile(e.target.files[0] || null)} error={err?.fields?.file} />
         <Input label="Note (optional)" maxLength={190} placeholder="e.g. signed and stamped copy" value={note} onChange={(e) => setNote(e.target.value)} />

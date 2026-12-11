@@ -47,7 +47,7 @@ export default function VisitDetail() {
         actions={<>
           {x.status === 'IN_PROGRESS' && (mine || can('crm.admin')) && <Button onClick={() => nav(`/visits/${id}/check-out`)}>Check out</Button>}
           {x.status === 'COMPLETED' && (mine || can('crm.admin')) && <Button variant="secondary" onClick={() => nav(`/visits/${id}/edit`)}>Edit report</Button>}
-          <Button variant="secondary" onClick={() => window.print()}>Print</Button>
+          <Button safe variant="secondary" onClick={() => window.print()}>Print</Button>
         </>} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2 print-full"><CardBody>

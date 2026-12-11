@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { prisma } from '../db';
 import { intId } from '../lib/http';
 import { notFound, forbidden } from '../lib/errors';
-import { fileRefusal } from '../services/fileAccess';
+import { fileRefusal, matrixFileRefusal } from '../services/fileAccess';
+import { moduleMatrix } from '../lib/moduleAccess';
 import { storage } from '../services/storage';
 import type { App } from '../lib/roles';
 
@@ -23,7 +24,7 @@ export function commonRouter(app: App) {
   r.get('/files/:id', async (req, res) => {
     const f = await prisma.fileObject.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: { documents: { include: { visit: { select: { userId: true } } } } } });
     if (!f) throw notFound('File not found');
-    const refused = fileRefusal(app, req.user, f);
+    const refused = fileRefusal(app, req.user, f) ?? matrixFileRefusal(await moduleMatrix(req.user.role), f.documents, app);
     if (refused) throw forbidden(refused);
     if (!(await storage.exists(f.storageKey))) throw notFound('The stored file is missing');
     res.setHeader('Content-Type', f.mime);

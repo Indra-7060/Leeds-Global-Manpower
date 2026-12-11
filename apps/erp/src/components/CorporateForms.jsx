@@ -23,7 +23,7 @@ function useSave(onSaved) {
   const run = async (fn) => { setBusy(true); setErr(null); try { onSaved(await fn()); } catch (e) { setErr(e); } finally { setBusy(false); } };
   return { err, busy, run, f: err?.fields || {} };
 }
-const Footer = ({ onClose, onSave, busy, disabled, label = 'Save' }) => <><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={disabled} onClick={onSave}>{label}</Button></>;
+const Footer = ({ onClose, onSave, busy, disabled, label = 'Save' }) => <><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={disabled} onClick={onSave}>{label}</Button></>;
 
 /** New corporate company (Client segment “Corporate”). Same name rules as the blue-collar company form. */
 export function CorporateCompanyForm({ onClose, onSaved }) {
@@ -218,7 +218,7 @@ export function PlacementDocuments({ placement, categories, onChanged }) {
                 <button type="button" className="block max-w-full truncate text-left text-sm text-primary underline" onClick={() => api.openFile(cur.file.id).catch(toast.error)}>{cur.file.originalName}</button></div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {!locked && <Button size="sm" variant="ghost" onClick={() => setUpload({ category: cat })}>Replace (new version)</Button>}
-                {older.length > 0 && <Button size="sm" variant="ghost" onClick={() => setOpen({ ...open, [cat]: !open[cat] })}>{open[cat] ? 'Hide' : 'Show'} {older.length} older</Button>}
+                {older.length > 0 && <Button safe size="sm" variant="ghost" onClick={() => setOpen({ ...open, [cat]: !open[cat] })}>{open[cat] ? 'Hide' : 'Show'} {older.length} older</Button>}
               </div>
               {open[cat] && <ul className="mt-2 border-t border-line pt-2 text-xs">{older.map((d) => <li key={d.id} className="py-0.5"><button type="button" className="text-primary underline" onClick={() => api.openFile(d.file.id).catch(toast.error)}>v{d.version} · {d.file.originalName}</button> <span className="text-muted">{fmtDate(d.createdAt)}</span></li>)}</ul>}
             </div>

@@ -39,7 +39,7 @@ export function SubmitCvs({ order, onClose, onSaved }) {
   const toggle = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const save = async () => { try { await api.post('/cv/submissions', { orderId: order.id, candidateIds: [...sel], method: v.method, notes: v.notes || undefined, submittedAt: v.submittedAt || undefined }); onSaved(); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title={`Submit CVs for ${order.code}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!sel.size} onClick={save}>Submit {sel.size} CV(s)</Button></>}>
+    <Modal open onClose={onClose} title={`Submit CVs for ${order.code}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!sel.size} onClick={save}>Submit {sel.size} CV(s)</Button></>}>
       <div className="flex flex-col gap-3">
         {eligible.length === 0 ? <p className="text-sm text-muted">Add candidates to this order first.</p> : <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line px-3">{eligible.map((c) => <li key={c.id} className="py-2"><Checkbox checked={sel.has(c.id)} onChange={() => toggle(c.id)} label={<span>{c.name} <span className="text-muted">{c.code} · {c.status}</span></span>} /></li>)}</ul>}
         <div className="grid grid-cols-2 gap-3"><Select label="Sent by" options={['Email', 'WhatsApp', 'Portal', 'Hand delivery']} value={v.method} onChange={(e) => setV({ ...v, method: e.target.value })} /><Input label="Date" type="date" value={v.submittedAt} onChange={(e) => setV({ ...v, submittedAt: e.target.value })} /></div>

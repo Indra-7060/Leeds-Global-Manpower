@@ -13,7 +13,7 @@ export default function Orders() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <PageHeader title="Orders" subtitle="Step 3 · Manpower orders. Every order belongs to a company." actions={<><Button onClick={() => setAdding(true)}>+ New order</Button><Button variant="secondary" onClick={() => api.download(`/orders?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <PageHeader title="Orders" subtitle="Step 3 · Manpower orders. Every order belongs to a company." actions={<><Button onClick={() => setAdding(true)}>+ New order</Button><Button safe variant="secondary" onClick={() => api.download(`/orders?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3">
         <Input label="Search" className="sm:col-span-2" placeholder="Order, trade or company" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
         <Select label="Status" placeholder="Any" options={meta.data?.statuses || []} value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value, page: 1 })} />
@@ -57,7 +57,7 @@ export function OrderForm({ order, company, onClose, onSaved }) {
   };
   const payers = [['', '—'], ['CLIENT', 'Client'], ['LEADS_GLOBAL', 'Leads Global'], ['CANDIDATE', 'Candidate']];
   return (
-    <Modal wide open onClose={onClose} title={order ? `Edit ${order.code}` : 'New order'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save} disabled={!co}>Save</Button></>}>
+    <Modal wide open onClose={onClose} title={order ? `Edit ${order.code}` : 'New order'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save} disabled={!co}>Save</Button></>}>
       <div className="flex flex-col gap-4">
         {order ? <div className="text-sm"><span className="text-muted">Company:</span> <b>{co?.label}</b></div> : <Lookup label="Company (choose first)" required value={co} onChange={setCo} search={searchCompanies} error={f.clientId} />}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

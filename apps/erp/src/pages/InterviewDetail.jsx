@@ -50,7 +50,7 @@ function AddCandidates({ interview, onClose, onSaved }) {
   const list = (o.data?.candidates || []).filter((c) => !on.has(c.id) && c.status !== 'Rejected');
   const save = async () => { try { onSaved(await api.post(`/interviews/${interview.id}/candidates`, { candidateIds: [...sel] })); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title="Add candidates" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!sel.size} onClick={save}>Add {sel.size}</Button></>}>
+    <Modal open onClose={onClose} title="Add candidates" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!sel.size} onClick={save}>Add {sel.size}</Button></>}>
       {!o.data ? <Loading /> : list.length === 0 ? <p className="text-sm text-muted">No more candidates on this order.</p> : <ul className="max-h-80 divide-y divide-line overflow-y-auto">{list.map((c) => <li key={c.id} className="py-2"><Checkbox checked={sel.has(c.id)} onChange={() => setSel((s) => { const n = new Set(s); n.has(c.id) ? n.delete(c.id) : n.add(c.id); return n; })} label={<span>{c.name} <span className="text-muted">{c.code} · {c.status}</span></span>} /></li>)}</ul>}
       <div className="mt-3"><ErrorBox error={err} /></div>
     </Modal>

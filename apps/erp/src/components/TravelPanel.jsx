@@ -61,7 +61,7 @@ export function TravelForm({ candidate, travel, flightDate, onClose, onSaved }) 
   const search = (q) => api.get(`/tickets/eligible?q=${encodeURIComponent(q)}`);
   return (
     <Modal wide open onClose={onClose} title={travel ? `Edit travel record · ${candidate?.code ?? ''}` : 'Add travel record'}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!who || !meta.data} onClick={save}>Save</Button></>}>
+      footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!who || !meta.data} onClick={save}>Save</Button></>}>
       {!meta.data ? (meta.error ? <ErrorBox error={meta.error} /> : <Loading />) : (
         <div className="flex flex-col gap-4">
           {candidate ? <div className="text-sm"><span className="text-muted">Candidate:</span> <b>{candidate.code} · {candidate.name}</b></div>
@@ -97,7 +97,7 @@ export function TicketUpload({ candidateId, onClose, onSaved }) {
     try { await api.upload(`/candidates/${candidateId}/documents`, fd); onSaved(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Upload ticket copy" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!file} onClick={save}>Upload</Button></>}>
+    <Modal open onClose={onClose} title="Upload ticket copy" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!file} onClick={save}>Upload</Button></>}>
       <div className="flex flex-col gap-3">
         <Input label="Ticket file (PDF or image)" required type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(e) => setFile(e.target.files[0] || null)} />
         <p className="text-xs text-muted">Saved as the candidate's "Ticket" document. A new upload becomes the current version; older versions are kept.</p>

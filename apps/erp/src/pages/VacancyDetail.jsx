@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArchiveDialog, ArchivedBanner, Button, DL, DataTable, ErrorBox, Loading, PageHeader, Select, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { ArchiveDialog, ArchivedBanner, Button, DL, DataTable, ErrorBox, Loading, PageHeader, Select, fmtDate, useAuth, useLoad, useReadOnly, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { Section } from '../components/common';
 import { FeeStatus, HistorySection, PlacementForm, PlacementStage, VacancyBadge, VacancyForm, useCorpMeta } from '../components/CorporateForms';
 
 /** One corporate vacancy: details, status, its candidate placements, archive / delete (administrators), history. */
 export default function VacancyDetail() {
+  const readOnly = useReadOnly(); // MD set Corporate to View only for this role: the status select saves at once, so it is disabled too
   const { id } = useParams(); const nav = useNavigate(); const toast = useToast(); const { can } = useAuth(); const meta = useCorpMeta();
   const v = useLoad(() => api.get(`/corporate/vacancies/${id}`), [id]);
   useRealtime(['corporate:vacancy:changed', 'corporate:placement:changed'], v.reload);
@@ -40,7 +41,7 @@ export default function VacancyDetail() {
         </Section>
         <Section title="Progress">
           <DL items={[['Candidates', x.summary.candidates], ['In progress', x.summary.active], ['Joined', `${x.summary.joined} of ${x.quantity}`]]} />
-          {!locked && <div className="mt-4"><Select label="Status" options={meta.data?.vacancyStatuses || [x.status]} value={x.status} disabled={busy} onChange={(e) => setStatus(e.target.value)} /></div>}
+          {!locked && <div className="mt-4"><Select label="Status" options={meta.data?.vacancyStatuses || [x.status]} value={x.status} disabled={busy || readOnly} onChange={(e) => setStatus(e.target.value)} /></div>}
         </Section>
       </div>
       <Section title="Candidate placements" className="mt-4">

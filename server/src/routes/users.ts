@@ -9,6 +9,7 @@ import { badRequest, forbidden, notFound, conflict } from '../lib/errors';
 import { hashPassword, assertStrong } from '../services/passwords';
 import { randomToken, sha256 } from '../services/tokens';
 import { audit } from '../services/audit';
+import { revalidateSockets } from '../services/sockets';
 import { publicUser } from './auth';
 
 const select = { id: true, name: true, email: true, username: true, role: true, active: true, placeholder: true, executiveNo: true, phone: true, territory: true, notes: true, lastLoginAt: true, createdAt: true, mustChangePassword: true } as const;
@@ -62,6 +63,7 @@ export function usersRouter(app: App) {
     else if (filling || (x.role && x.role !== cur.role)) { temporaryPassword = `${randomToken().slice(0, 14)}A9`; data.passwordHash = await hashPassword(temporaryPassword, x.role ?? cur.role); data.mustChangePassword = true; }
     const u = await prisma.user.update({ where: { id }, data, select });
     if (x.active === false || (x.role && x.role !== cur.role) || data.passwordHash) await prisma.refreshSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (x.active === false || (x.role && x.role !== cur.role) || data.passwordHash) await revalidateSockets();
     await audit(req, 'USER_UPDATED', 'users', id, `User ${u.name} updated`);
     res.json({ user: u, temporaryPassword });
   });

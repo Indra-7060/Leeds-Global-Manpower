@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { prisma } from '../db';
 import { env } from '../env';
-import { verifyAccessToken } from '../services/tokens';
+import { passwordVersion, verifyAccessToken } from '../services/tokens';
 import { APP_ROLES, can, type App } from './roles';
 import { AppError, badRequest, forbidden, unauthorized } from './errors';
 
@@ -11,14 +11,16 @@ const PASSWORD_PENDING_ALLOWED = /^\/api\/(crm|erp)\/(auth|notifications)(\/|$)/
 export const requireAuth = (app: App) => async (req: Request, _res: Response, next: NextFunction) => {
   const h = req.headers.authorization || '';
   const claims = verifyAccessToken(h.startsWith('Bearer ') ? h.slice(7) : null, app);
-  const user = await prisma.user.findUnique({ where: { id: claims.sub }, select: { id: true, name: true, email: true, username: true, role: true, active: true, placeholder: true, executiveNo: true, mustChangePassword: true } });
+  const user = await prisma.user.findUnique({ where: { id: claims.sub }, select: { id: true, name: true, email: true, username: true, role: true, active: true, placeholder: true, passwordHash: true, executiveNo: true, mustChangePassword: true } });
   if (!user || !user.active || user.placeholder) throw unauthorized('Account is not active');
   if (user.role !== claims.role) throw unauthorized('Your role changed – please sign in again');
+  // Password changed or reset since this token was issued (in any of the three apps): the client refreshes once; a revoked refresh session then ends.
+  if (!claims.pv || claims.pv !== passwordVersion(user.passwordHash)) throw unauthorized('Your password was changed – please sign in again');
   if (!APP_ROLES[app].includes(user.role as any)) throw forbidden('This account cannot use this website');
   // First sign-in / admin-set password: until the user picks their own password only the endpoints the
   // change-password screen needs are open (/auth/* incl. /auth/me + /auth/change-password, and the header's notifications).
   if (user.mustChangePassword && !PASSWORD_PENDING_ALLOWED.test(`${req.baseUrl}${req.path}`)) throw new AppError(403, 'Please change your password first', 'PASSWORD_CHANGE_REQUIRED');
-  const { active: _a, placeholder: _p, ...u } = user;
+  const { active: _a, placeholder: _p, passwordHash: _h, ...u } = user;
   req.user = u; req.appName = app;
   const asked = String(req.headers['x-workspace'] || '');
   req.ws = (asked === 'demo' || asked === 'live') && can(user.role, 'workspace.switch') ? asked : env.DEFAULT_WORKSPACE;

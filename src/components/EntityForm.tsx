@@ -67,7 +67,7 @@ export default function EntityForm({ entity, id, values, lookups, label, cls = '
   const close = useCallback(() => setOpen(false), []);
   return (
     <>
-      <button className={`btn ${cls}`} type="button" onClick={() => setOpen(true)}>{label}</button>
+      <button className={`btn ${cls} mut`} type="button" onClick={() => setOpen(true)}>{label}</button>
       {open && <FormModal entity={entity} id={id} values={values} lookups={lookups} title={title} hidden={hidden} onClose={close} />}
     </>
   );

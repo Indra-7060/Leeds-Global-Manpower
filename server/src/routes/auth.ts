@@ -11,10 +11,11 @@ import { badRequest, forbidden, unauthorized } from '../lib/errors';
 import { signAccessToken, randomToken, sha256 } from '../services/tokens';
 import { hashPassword, verifyPassword, burnTime, assertStrong } from '../services/passwords';
 import { audit } from '../services/audit';
+import { revalidateSockets } from '../services/sockets';
 import { moduleMatrix } from '../lib/moduleAccess';
+// One lockout rule for all three apps (the Next.js sign-in uses the same constants and the same users columns).
+import { MAX_FAILED, LOCK_MINUTES } from '../../../src/lib/auth/login-guard';
 
-const MAX_FAILED = 5;
-const LOCK_MINUTES = 15;
 
 /** publicUser plus, for the three original roles, the Managing Director's module matrix (the websites hide closed modules). */
 export async function userWithAccess(u: any) {
@@ -117,6 +118,7 @@ export function authRouter(app: App) {
       prisma.passwordResetToken.update({ where: { id: t.id }, data: { usedAt: new Date() } }),
       prisma.refreshSession.updateMany({ where: { userId: t.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
+    await revalidateSockets(); // live-update connections of the old password end too
     res.json({ ok: true });
   });
 
@@ -137,6 +139,7 @@ export function authRouter(app: App) {
     // Keep this device signed in; end the others.
     const keep = req.cookies?.[cookieName] ? sha256(req.cookies[cookieName]) : '';
     await prisma.refreshSession.updateMany({ where: { userId: u.id, revokedAt: null, NOT: { tokenHash: keep } }, data: { revokedAt: new Date() } });
+    await revalidateSockets(); // this device reconnects with its refreshed token; other devices' live updates end
     await audit(req, 'PASSWORD_CHANGED', 'users', u.id, `${u.name} changed their password`);
     res.json({ ok: true });
   });

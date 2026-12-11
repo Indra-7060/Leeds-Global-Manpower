@@ -339,6 +339,10 @@ describe('18 · first sign-in password change is enforced by the server', () => 
     expect((await s.get('/auth/me')).status).toBe(200);
     expect((await s.get('/notifications')).status).toBe(200);
     expect((await s.post('/auth/change-password', { currentPassword: PASSWORD, newPassword: 'Brand-New-Pass-2026' })).status).toBe(200);
-    expect((await s.get('/orders')).status).toBe(200);
+    // The old access token carries the old password version; the website refreshes once (this device's session is kept) and retries.
+    expect((await s.get('/orders')).status).toBe(401);
+    const fresh = await s.agent.post('/api/erp/auth/refresh');
+    expect(fresh.status).toBe(200);
+    expect((await s.agent.get('/api/erp/orders').set('Authorization', `Bearer ${fresh.body.accessToken}`)).status).toBe(200);
   });
 });

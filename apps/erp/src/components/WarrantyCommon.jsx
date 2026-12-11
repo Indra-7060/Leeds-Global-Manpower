@@ -60,7 +60,7 @@ export function WarrantyForm({ record, initial = {}, onClose, onSaved }) {
   const canSave = v.issue.trim() && (mode === 'company' ? company : v.clientLabel.trim());
   return (
     <Modal wide open onClose={onClose} title={record ? `Edit ${record.code}` : 'New warranty case'}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!canSave || !m} onClick={save}>Save</Button></>}>
+      footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!canSave || !m} onClick={save}>Save</Button></>}>
       <ErrorBox error={meta.error} />
       <div className="flex flex-col gap-4">
         <div className="grid gap-3 md:grid-cols-3">
@@ -117,7 +117,7 @@ export function AdvanceDialog({ record, onClose, onDone }) {
     try { onDone(await api.post(`/warranty/${record.id}/advance`, { expected: record.status })); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Move to the next step?" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={go}>Move to {record.nextStatus}</Button></>}>
+    <Modal open onClose={onClose} title="Move to the next step?" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={go}>Move to {record.nextStatus}</Button></>}>
       <p className="text-sm"><b>{record.code}</b> moves from <b>{record.status}</b> to <b>{record.nextStatus}</b>. The change is recorded in the case history.</p>
       <div className="mt-3"><ErrorBox error={err} /></div>
     </Modal>

@@ -35,7 +35,7 @@ export function ContractForm({ contract, defaults = {}, onClose, onSaved }) {
     try { onSaved(contract ? await api.put(`/contracts/${contract.id}`, body) : await api.post('/contracts', body)); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open wide onClose={onClose} title={contract ? `Edit contract ${contract.code}` : 'New contract'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
+    <Modal open wide onClose={onClose} title={contract ? `Edit contract ${contract.code}` : 'New contract'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Select label="Division" required options={(meta.data?.divisions || []).map((d) => [d.value, d.label])} value={v.division} onChange={(e) => { setV({ ...v, division: e.target.value }); setOrder(null); }} error={f.division} />
         {dom
@@ -71,7 +71,7 @@ export function UploadVersion({ contract, onClose, onSaved }) {
   };
   const next = (contract.versions?.reduce((m, x) => Math.max(m, x.version), 0) ?? 0) + 1;
   return (
-    <Modal open onClose={onClose} title={`Upload ${contract.code} — version ${next}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!file} onClick={go}>Upload</Button></>}>
+    <Modal open onClose={onClose} title={`Upload ${contract.code} — version ${next}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!file} onClick={go}>Upload</Button></>}>
       <p className="mb-3 text-sm text-ink-2">The file is stored <b>encrypted</b> as a new version; earlier versions are kept and stay downloadable.</p>
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink-2">File <span className="text-bad">*</span>

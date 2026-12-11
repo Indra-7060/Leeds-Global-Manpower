@@ -20,7 +20,7 @@ export default function CvUpload({ clients, countries, sources }: { clients: str
     } catch { toast('Upload failed — check your connection.', 'err'); } finally { setBusy(false); }
   }
   return (
-    <form onSubmit={submit}>
+    <form className="mut" onSubmit={submit}>
       <div className="formgrid">
         <div><label htmlFor="cvSource">Source</label><select className="input" id="cvSource" name="source">{sources.map(x => <option key={x}>{x}</option>)}</select></div>
         <div><label htmlFor="cvClient">Client</label><input className="input" id="cvClient" name="client" list="cvClients" placeholder="e.g. a registered client" /><datalist id="cvClients">{clients.map(x => <option key={x} value={x} />)}</datalist></div>

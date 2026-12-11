@@ -14,7 +14,7 @@ export default function Interviews() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <PageHeader title="Interviews" subtitle="Step 5 · Online interviews (Zoom, Teams, WhatsApp…) and direct interviews in the source country." actions={<><Button onClick={() => setAdding(true)}>+ Schedule interview</Button><Button variant="secondary" onClick={() => api.download(`/interviews?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <PageHeader title="Interviews" subtitle="Step 5 · Online interviews (Zoom, Teams, WhatsApp…) and direct interviews in the source country." actions={<><Button onClick={() => setAdding(true)}>+ Schedule interview</Button><Button safe variant="secondary" onClick={() => api.download(`/interviews?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
       <Tabs value={q.type} onChange={(type) => setQ({ ...q, type })} tabs={[['', 'All'], ['ONLINE', 'Online'], ['DIRECT', 'Direct']]} />
       <Card className="mb-4"><CardBody className="grid grid-cols-2 gap-3">
         <Input label="From" type="date" value={q.from} onChange={(e) => setQ({ ...q, from: e.target.value })} />
@@ -51,7 +51,7 @@ export function InterviewForm({ interview, order: fixedOrder, onClose, onSaved }
     try { onSaved(interview ? await api.put(`/interviews/${interview.id}`, body) : await api.post('/interviews', body)); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal wide open onClose={onClose} title={interview ? 'Edit interview' : 'Schedule interview'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!order} onClick={save}>Save</Button></>}>
+    <Modal wide open onClose={onClose} title={interview ? 'Edit interview' : 'Schedule interview'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!order} onClick={save}>Save</Button></>}>
       <div className="flex flex-col gap-4">
         {fixedOrder || interview ? <div className="text-sm"><span className="text-muted">Order:</span> <b>{order?.label}</b></div> : <Lookup label="Order" required value={order} onChange={setOrder} search={searchOrders} render={orderLabel} error={f.orderId} />}
         <Tabs value={v.type} onChange={(type) => setV({ ...v, type })} tabs={[['ONLINE', 'Online interview'], ['DIRECT', 'Direct interview (overseas)']]} />

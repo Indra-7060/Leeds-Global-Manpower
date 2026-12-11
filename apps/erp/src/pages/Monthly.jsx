@@ -23,7 +23,7 @@ export default function Monthly() {
   return (
     <>
       <PageHeader title="Monthly cost tracker" subtitle="12 months of agency payments, other costs, money received and revenue earned (by each order's revenue trigger)."
-        actions={<><Button variant="secondary" onClick={() => setYear(year - 1)}>← {year - 1}</Button><Button variant="secondary" onClick={() => setYear(year + 1)}>{year + 1} →</Button><Button variant="secondary" onClick={() => api.download(`/finance/monthly?year=${year}&format=csv`).catch(toast.error)}>Export CSV</Button><Button variant="ghost" onClick={() => window.print()}>Print</Button></>} />
+        actions={<><Button variant="secondary" onClick={() => setYear(year - 1)}>← {year - 1}</Button><Button variant="secondary" onClick={() => setYear(year + 1)}>{year + 1} →</Button><Button safe variant="secondary" onClick={() => api.download(`/finance/monthly?year=${year}&format=csv`).catch(toast.error)}>Export CSV</Button><Button variant="ghost" onClick={() => window.print()}>Print</Button></>} />
       <ErrorBox error={d.error} />
       {!d.data ? <Loading /> : (
         <Card className="print-full"><CardBody className="overflow-x-auto">
@@ -92,9 +92,9 @@ function EntryForm({ kind, entry, onClose, onSaved, onCancel }) {
   const cats = receipt ? meta.data?.receiptCategories || [] : (meta.data?.categories || []).filter((c) => !c.startsWith('Agency'));
   const title = `${entry ? (locked ? 'View' : 'Edit') : receipt ? 'Record' : 'Add'} ${receipt ? 'payment received' : 'expense'}`;
   return (
-    <Modal open onClose={onClose} title={title} footer={locked ? <Button onClick={onClose}>Close</Button> : <>
+    <Modal open onClose={onClose} title={title} footer={locked ? <Button safe onClick={onClose}>Close</Button> : <>
       {entry && can('erp.admin') && <Button variant="ghost" className="mr-auto text-bad" onClick={onCancel}>Cancel this {receipt ? 'receipt' : 'expense'}…</Button>}
-      <Button variant="secondary" onClick={onClose}>Close</Button><Button loading={busy} onClick={save}>Save</Button></>}>
+      <Button safe variant="secondary" onClick={onClose}>Close</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       {locked && <div className="mb-3 rounded-xl border border-bad/20 bg-bad-l px-3 py-2 text-sm text-bad">Cancelled {fmtDateTime(entry.cancelledAt)}{entry.cancelReason && ` · ${entry.cancelReason}`}. Cancelled entries are kept for the record and excluded from all totals.</div>}
       <fieldset disabled={locked} className="grid grid-cols-2 gap-3">
         <Input label="Date" type="date" required value={v.date} onChange={set('date')} error={f.date} />
@@ -128,7 +128,7 @@ function CancelEntry({ kind, entry, onClose, onSaved }) {
     setBusy(true); try { await api.post(`/finance/${kind}s/${entry.id}/cancel`, { reason }); onSaved(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`Cancel ${kind === 'receipt' ? 'payment received' : 'expense'}`} footer={<><Button variant="secondary" onClick={onClose}>Keep it</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={go}>Cancel {kind}</Button></>}>
+    <Modal open onClose={onClose} title={`Cancel ${kind === 'receipt' ? 'payment received' : 'expense'}`} footer={<><Button safe variant="secondary" onClick={onClose}>Keep it</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={go}>Cancel {kind}</Button></>}>
       <p className="mb-3 text-sm"><b>{money(entry.amount)}</b> · {entry.category} · {entry.party} · {fmtDate(entry.date)}</p>
       <Textarea label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} error={err?.fields?.reason} maxLength={150} />
       <p className="mt-2 text-xs text-muted">The entry is kept for the audit trail, marked as cancelled and excluded from the monthly tracker and dashboard.</p>

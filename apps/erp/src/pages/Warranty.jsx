@@ -23,7 +23,7 @@ export default function Warranty() {
   return (
     <>
       <PageHeader title="Warranty & Replacements" subtitle="Track labour client warranty and domestic-worker statutory guarantees separately"
-        actions={<><Button onClick={() => setAdding(true)}>+ New case</Button><Button variant="secondary" onClick={() => api.download(`/warranty?${qs}&format=csv`, 'warranty-cases.csv').catch(toast.error)}>Export CSV</Button></>} />
+        actions={<><Button onClick={() => setAdding(true)}>+ New case</Button><Button safe variant="secondary" onClick={() => api.download(`/warranty?${qs}&format=csv`, 'warranty-cases.csv').catch(toast.error)}>Export CSV</Button></>} />
       <ErrorBox error={summary.error} />
       {s && <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Open cases" value={s.open} tone="teal" hint="Not Closed" onClick={() => filter({ open: '1' })} />

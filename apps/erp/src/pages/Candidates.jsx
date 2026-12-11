@@ -14,7 +14,7 @@ export default function Candidates() {
   const steps = meta.data?.steps || [];
   return (
     <>
-      <PageHeader title="Candidates" subtitle="Step 7 · Every candidate belongs to an order and moves through the nine-step process." actions={<><Button onClick={() => setAdding(true)}>+ Add candidate</Button><Button variant="secondary" onClick={() => api.download(`/candidates?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <PageHeader title="Candidates" subtitle="Step 7 · Every candidate belongs to an order and moves through the nine-step process." actions={<><Button onClick={() => setAdding(true)}>+ Add candidate</Button><Button safe variant="secondary" onClick={() => api.download(`/candidates?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3">
         <Input label="Search" placeholder="Name, code or passport" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
         <Select label="Stage" placeholder="Any" options={meta.data?.stages || []} value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value, page: 1 })} />
@@ -53,7 +53,7 @@ export function CandidateForm({ order, candidate, onClose, onSaved }) {
     try { onSaved(candidate ? await api.put(`/candidates/${candidate.id}`, clean({ ...v, orderId: o?.id })) : await api.post('/candidates', clean({ ...v, orderId: o?.id }))); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal wide open onClose={onClose} title={candidate ? `Edit ${candidate.code}` : 'Add candidate'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!o} onClick={save}>Save</Button></>}>
+    <Modal wide open onClose={onClose} title={candidate ? `Edit ${candidate.code}` : 'Add candidate'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!o} onClick={save}>Save</Button></>}>
       <div className="flex flex-col gap-4">
         {order ? <div className="text-sm"><span className="text-muted">Order:</span> <b>{o.label}</b></div> : <Lookup label={candidate ? 'Order (same company only)' : 'Order'} required value={o} onChange={setO} search={searchOrders} render={orderLabel} error={f.orderId} />}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">

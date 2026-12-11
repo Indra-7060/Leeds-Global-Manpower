@@ -15,7 +15,7 @@ export default function AgencyOrders() {
   return (
     <>
       <PageHeader title="Agency orders & payments" subtitle="Step 6 · Quantity × fee per head + other charges. Payments go into the finance ledger; wrong payments are cancelled, never deleted."
-        actions={<><Button onClick={() => setSp({ new: '' })}>+ Agency order</Button><Button variant="secondary" onClick={() => api.download('/finance/agency-orders?format=csv').catch(toast.error)}>Export CSV</Button></>} />
+        actions={<><Button onClick={() => setSp({ new: '' })}>+ Agency order</Button><Button safe variant="secondary" onClick={() => api.download('/finance/agency-orders?format=csv').catch(toast.error)}>Export CSV</Button></>} />
       <div className="mb-4 grid grid-cols-3 gap-3 text-center">
         {[['Total', totals.total], ['Paid', totals.paid], ['Balance due', totals.balance]].map(([l, v]) => <div key={l} className="rounded-2xl border border-line bg-surface p-3"><div className="text-xs font-semibold uppercase text-muted">{l}</div><div className="text-lg font-bold">{money(v)}</div></div>)}
       </div>
@@ -48,7 +48,7 @@ export function AgencyOrderForm({ ao, orderId, onClose, onSaved }) {
   const total = (Number(v.quantity) || 0) * (Number(v.feePerHead) || 0) + (Number(v.otherCharges) || 0);
   const save = async () => { try { onSaved(ao ? await api.put(`/finance/agency-orders/${ao.id}`, clean({ ...v, agencyId: undefined })) : await api.post('/finance/agency-orders', clean({ ...v, orderId: o?.id }))); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title={ao ? `Edit ${ao.code}` : 'New agency order'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={ao ? `Edit ${ao.code}` : 'New agency order'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
       <div className="grid grid-cols-2 gap-3">
         {ao ? <div className="col-span-2 text-sm"><span className="text-muted">Agency:</span> <b>{ao.agency.name}</b></div> : <Select label="Agency" required className="col-span-2" placeholder="Choose…" options={(agencies.data || []).map((a) => [a.id, `${a.name}${a.country ? ` (${a.country})` : ''}`])} value={v.agencyId} onChange={set('agencyId')} error={err?.fields?.agencyId} hint={agencies.data?.length === 0 ? 'Add agencies under Overseas agencies first' : undefined} />}
         {!ao && <Lookup label="For order (optional)" className="col-span-2" value={o} onChange={setOrder} search={searchOrders} render={orderLabel} />}

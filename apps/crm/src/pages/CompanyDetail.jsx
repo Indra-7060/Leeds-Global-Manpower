@@ -62,7 +62,7 @@ function ContactForm({ companyId, contact, canRemove, onClose, onSaved }) {
   const save = async () => { try { const b = { ...v, email: v.email || undefined }; contact.id ? await api.put(`/companies/${companyId}/contacts/${contact.id}`, b) : await api.post(`/companies/${companyId}/contacts`, b); toast('Contact saved'); onSaved(); } catch (e) { setErr(e); } };
   const remove = async () => { if (!confirm(`Remove ${contact.name}?`)) return; try { await api.del(`/companies/${companyId}/contacts/${contact.id}`); onSaved(); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title={contact.id ? 'Edit contact' : 'Add contact'} footer={<>{contact.id && canRemove && <Button variant="ghost" onClick={remove}>Remove</Button>}<Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={contact.id ? 'Edit contact' : 'Add contact'} footer={<>{contact.id && canRemove && <Button variant="ghost" onClick={remove}>Remove</Button>}<Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Name" required value={v.name} onChange={set('name')} error={err?.fields?.name} />
         <Input label="Designation" value={v.designation} onChange={set('designation')} />

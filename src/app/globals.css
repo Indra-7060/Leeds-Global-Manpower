@@ -223,7 +223,8 @@ label{font-size:12px;color:var(--ink-2);font-weight:700;display:block;margin-bot
 .action-item .n{margin-left:auto;background:var(--ink);color:#fff;font-weight:700;border-radius:999px;padding:2px 11px;font-size:12px}
 
 /* view-only screens: hide add / edit / delete controls (the server refuses the writes too) */
-.readonly .panel-actions,.readonly .table-actions{display:none!important}
+/* View only (Roles & Access): action areas and every mutation control (class "mut": add/edit, delete, stage, approve, upload, archive, task toggle) are hidden; the server actions refuse them in any case. */
+.readonly .panel-actions,.readonly .table-actions,.readonly .mut{display:none!important}
 
 /* ───────── responsive ───────── */
 @media(max-width:1200px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.steps{grid-template-columns:repeat(3,1fr)}.split{grid-template-columns:1fr}.login-split{grid-template-columns:1fr}.login-art{display:none}.who-text{display:none}}

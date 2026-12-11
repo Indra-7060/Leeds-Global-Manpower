@@ -36,7 +36,7 @@ export default function CompanyDetail() {
         ]} />
       </Section>
       <DemandLetterSection company={{ id: x.id, label: x.name }} canAdd={!x.archivedAt} />
-      <Section title="Visa quotas (block visas)" className="mt-4" actions={<><Button size="sm" onClick={() => setQuota({})}>+ Add quota</Button><Button size="sm" variant="secondary" onClick={() => api.download('/companies/visa-quotas/export').catch(toast.error)}>Export all CSV</Button></>}>
+      <Section title="Visa quotas (block visas)" className="mt-4" actions={<><Button size="sm" onClick={() => setQuota({})}>+ Add quota</Button><Button safe size="sm" variant="secondary" onClick={() => api.download('/companies/visa-quotas/export').catch(toast.error)}>Export all CSV</Button></>}>
         <DataTable rows={x.visaQuotas} onRowClick={setQuota} empty="No visa quotas recorded" columns={[
           { key: 'visaNo', label: 'Visa no.', render: (v) => v.visaNo || '—' }, { key: 'nationality', label: 'Nationality' }, { key: 'trade', label: 'Trade' },
           { key: 'q', label: 'Used / total', render: (v) => `${v.used} / ${v.quantity}` }, { key: 'expiryDate', label: 'Expires', render: (v) => fmtDate(v.expiryDate) },
@@ -63,7 +63,7 @@ function QuotaForm({ companyId, orders, quota, canDelete, onClose, onSaved }) {
   const save = async () => { try { quota.id ? await api.put(`/companies/visa-quotas/${quota.id}`, clean(v)) : await api.post(`/companies/${companyId}/visa-quotas`, clean(v)); toast('Visa quota saved'); onSaved(); } catch (e) { setErr(e); } };
   const del = async () => { if (!confirm('Delete this visa quota?')) return; try { await api.del(`/companies/visa-quotas/${quota.id}`); onSaved(); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title={quota.id ? 'Edit visa quota' : 'Add visa quota'} footer={<>{quota.id && canDelete && <Button variant="ghost" onClick={del}>Delete</Button>}<Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={quota.id ? 'Edit visa quota' : 'Add visa quota'} footer={<>{quota.id && canDelete && <Button variant="ghost" onClick={del}>Delete</Button>}<Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Visa / block number" value={v.visaNo} onChange={set('visaNo')} />
         <Select label="For order" placeholder="—" options={orders.map((o) => [o.id, `${o.code} · ${o.trade}`])} value={v.orderId} onChange={set('orderId')} />
@@ -89,7 +89,7 @@ function ContactForm({ companyId, contact, canRemove, onClose, onSaved }) {
   };
   const remove = async () => { if (!confirm(`Remove ${contact.name} from this company? Past visits keep the name they recorded.`)) return; try { await api.del(`/companies/${companyId}/contacts/${contact.id}`); onSaved('Contact removed'); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title={contact.id ? 'Edit contact' : 'Add contact'} footer={<>{contact.id && canRemove && <Button variant="ghost" className="mr-auto text-bad" onClick={remove}>Remove</Button>}<Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={contact.id ? 'Edit contact' : 'Add contact'} footer={<>{contact.id && canRemove && <Button variant="ghost" className="mr-auto text-bad" onClick={remove}>Remove</Button>}<Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Name" required value={v.name} onChange={set('name')} error={err?.fields?.name} />
         <Input label="Designation" value={v.designation} onChange={set('designation')} />

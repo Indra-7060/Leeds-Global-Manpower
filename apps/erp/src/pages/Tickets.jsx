@@ -25,7 +25,7 @@ export default function Tickets() {
   return (
     <>
       <PageHeader title="Tickets & arrivals" subtitle="Air tickets, flights and arrival coordination: who books the ticket, booking request, flight details, arrival notice and pickup driver."
-        actions={<><Button onClick={() => setAdding(true)}>+ Add travel record</Button><Button variant="secondary" onClick={() => api.download(`/tickets?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+        actions={<><Button onClick={() => setAdding(true)}>+ Add travel record</Button><Button safe variant="secondary" onClick={() => api.download(`/tickets?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
       <ErrorBox error={sum.error} />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Departures · next 14 days" value={s?.departuresNext14 ?? '…'} hint={s ? `${s.departuresToday} today` : ''} onClick={() => view('departures')} />
@@ -81,7 +81,7 @@ export default function Tickets() {
       {adding && <TravelForm onClose={() => setAdding(false)} onSaved={(out, who) => { setAdding(false); toast(`Travel record for ${out.code} added`); reload(); setOpen({ id: who.id, code: out.code }); }} />}
       {open && (
         <Modal wide open onClose={() => setOpen(null)} title={`Travel · ${open.code}${open.name ? ` · ${open.name}` : ''}`}
-          footer={<><Link className="mr-auto self-center text-sm font-semibold text-primary" to={`/candidates/${open.id}`}>Open candidate →</Link><Button variant="secondary" onClick={() => setOpen(null)}>Close</Button></>}>
+          footer={<><Link className="mr-auto self-center text-sm font-semibold text-primary" to={`/candidates/${open.id}`}>Open candidate →</Link><Button safe variant="secondary" onClick={() => setOpen(null)}>Close</Button></>}>
           <TravelPanel candidateId={open.id} bare onChanged={reload} />
         </Modal>
       )}

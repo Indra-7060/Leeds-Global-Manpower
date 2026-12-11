@@ -40,7 +40,7 @@ export function DemandLetterForm({ letter, company, order, onClose, onSaved }) {
   };
   const lockClient = !!(company || order) && !letter;
   return (
-    <Modal wide open onClose={onClose} title={letter ? `Edit ${letter.code}` : 'New demand letter'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save} disabled={!co}>Save</Button></>}>
+    <Modal wide open onClose={onClose} title={letter ? `Edit ${letter.code}` : 'New demand letter'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save} disabled={!co}>Save</Button></>}>
       <div className="flex flex-col gap-4">
         {lockClient ? <div className="text-sm"><span className="text-muted">Client:</span> <b>{co?.label}</b></div>
           : <Lookup label="Client" required value={co} onChange={pickClient} search={searchCompanies} error={f.clientId} />}

@@ -18,7 +18,7 @@ export default function CorporatePlacements() {
   return (
     <>
       <PageHeader title="Corporate placements" subtitle="6 · Corporate · Local Qatar candidates and overseas sourcing, from shortlist to confirmed joining"
-        actions={<><Button onClick={() => setAdding(true)}>+ Add candidate</Button><Button variant="secondary" onClick={() => api.download(`/corporate/placements?${qs}&format=csv`, 'corporate-placements.csv').catch(toast.error)}>Export CSV</Button></>} />
+        actions={<><Button onClick={() => setAdding(true)}>+ Add candidate</Button><Button safe variant="secondary" onClick={() => api.download(`/corporate/placements?${qs}&format=csv`, 'corporate-placements.csv').catch(toast.error)}>Export CSV</Button></>} />
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Input label="Search" placeholder="Placement, candidate, vacancy, company" value={q.q} onChange={up('q')} />
         <Lookup label="Vacancy" value={vac} onChange={(v) => { setVac(v); setQ({ ...q, page: 1 }); }} search={searchVacancies} render={vacancyLabel} placeholder="Any vacancy" />

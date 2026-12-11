@@ -35,7 +35,7 @@ export default function CheckIn() {
           )}
           <Select label="Purpose of visit" placeholder="Choose…" options={meta.data?.purposes || []} value={extra.purpose} onChange={(e) => setExtra({ ...extra, purpose: e.target.value })} />
           <ErrorBox error={error} />
-          <div className="flex gap-2"><Button type="submit" size="lg" loading={busy} disabled={!company.name.trim()}>📍 Check in now</Button><Button type="button" variant="ghost" onClick={() => nav(-1)}>Cancel</Button></div>
+          <div className="flex gap-2"><Button type="submit" size="lg" loading={busy} disabled={!company.name.trim()}>📍 Check in now</Button><Button safe type="button" variant="ghost" onClick={() => nav(-1)}>Cancel</Button></div>
         </form>
       </CardBody></Card>
     </div>

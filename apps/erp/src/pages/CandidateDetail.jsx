@@ -104,7 +104,7 @@ function DocCard({ cat, docs, candidateId, onChanged, onNewVersion }) {
         {cur.status !== 'VERIFIED' && <Button size="sm" variant="secondary" onClick={() => setStatus('VERIFIED')}>Verify</Button>}
         {cur.status !== 'REJECTED' && <Button size="sm" variant="ghost" onClick={() => setStatus('REJECTED')}>Reject</Button>}
         <Button size="sm" variant="ghost" onClick={onNewVersion}>New version</Button>
-        {docs.length > 1 && <Button size="sm" variant="ghost" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {docs.length - 1} older</Button>}
+        {docs.length > 1 && <Button safe size="sm" variant="ghost" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {docs.length - 1} older</Button>}
       </div>
       {old && <ul className="mt-2 border-t border-line pt-2 text-xs">{docs.filter((d) => d !== cur).map((d) => <li key={d.id} className="py-0.5"><button className="text-primary underline" onClick={() => api.openFile(d.file.id).catch(toast.error)}>v{d.version} · {d.file.originalName}</button> <span className="text-muted">{fmtDate(d.createdAt)}</span></li>)}</ul>}
     </div>
@@ -119,7 +119,7 @@ function UploadDoc({ candidateId, categories, initial, onClose, onSaved }) {
     try { await api.upload(`/candidates/${candidateId}/documents`, fd); onSaved(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Upload document" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!cat || !file} onClick={save}>Upload</Button></>}>
+    <Modal open onClose={onClose} title="Upload document" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!cat || !file} onClick={save}>Upload</Button></>}>
       <div className="flex flex-col gap-3">
         <Select label="Document type" required placeholder="Choose…" options={categories.map((k) => [k, label(k)])} value={cat} onChange={(e) => setCat(e.target.value)} />
         <Input label="File (PDF, image or Word)" required type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(e) => setFile(e.target.files[0] || null)} />

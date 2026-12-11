@@ -160,9 +160,9 @@ function DocCard({ label, docs, archived, onNewVersion }) {
         <Badge tone="green">Current</Badge>
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button size="sm" variant="secondary" onClick={() => api.openFile(cur.file.id).catch(toast.error)}>Open</Button>
+        <Button safe size="sm" variant="secondary" onClick={() => api.openFile(cur.file.id).catch(toast.error)}>Open</Button>
         {!archived && <Button size="sm" variant="ghost" onClick={onNewVersion}>Replace (new version)</Button>}
-        {docs.length > 1 && <Button size="sm" variant="ghost" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {docs.length - 1} earlier</Button>}
+        {docs.length > 1 && <Button safe size="sm" variant="ghost" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {docs.length - 1} earlier</Button>}
       </div>
       {old && <ul className="mt-2 border-t border-line pt-2 text-xs" aria-label={`${label} version history`}>{docs.filter((d) => d !== cur).map((d) => (
         <li key={d.id} className="flex flex-wrap items-center gap-2 py-0.5"><span className="font-semibold">v{d.version}</span><Badge tone="gray">Earlier</Badge>
@@ -180,7 +180,7 @@ function UploadDoc({ caseId, categories, initial, onClose, onSaved }) {
     try { onSaved(await api.upload(`/domestic/${caseId}/documents`, fd)); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={initial.category ? 'Replace document (new version)' : 'Upload document'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!cat || !file} onClick={save}>Upload</Button></>}>
+    <Modal open onClose={onClose} title={initial.category ? 'Replace document (new version)' : 'Upload document'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!cat || !file} onClick={save}>Upload</Button></>}>
       <div className="flex flex-col gap-3">
         <Select label="Document type" required placeholder="Choose…" options={categories} value={cat} onChange={(e) => setCat(e.target.value)} disabled={!!initial.category} error={err?.fields?.category} />
         <Input label="File (PDF, image or Word)" required type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(e) => setFile(e.target.files[0] || null)} error={err?.fields?.file} />

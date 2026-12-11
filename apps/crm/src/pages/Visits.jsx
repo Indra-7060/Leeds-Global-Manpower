@@ -18,7 +18,7 @@ export default function Visits() {
       <PageHeader title="Company visits" subtitle={admin ? 'All executives' : 'Your visits'} actions={<>
         <Button onClick={() => nav('/visits/check-in')}>📍 Check in</Button>
         <Button variant="secondary" onClick={() => nav('/visits/record')}>Record past visit</Button>
-        <Button variant="secondary" onClick={() => api.download(`/visits?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
+        <Button safe variant="secondary" onClick={() => api.download(`/visits?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
       </>} />
       <Card className="mb-4"><CardBody className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Input label="Search" placeholder="Company or person" className="col-span-2 md:col-span-1" value={q.q} onChange={upd('q')} />

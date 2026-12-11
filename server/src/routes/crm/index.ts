@@ -4,6 +4,7 @@ import { VISIT_OUTCOMES, VISIT_PURPOSES, INDUSTRIES, NATIONALITIES, FOLLOW_TYPES
 import { authRouter } from '../auth';
 import { usersRouter } from '../users';
 import { commonRouter } from '../common';
+import { requireModule as mod } from '../../lib/moduleAccess';
 import companies from './companies';
 import attendance from './attendance';
 import visits from './visits';
@@ -18,10 +19,12 @@ r.use(requireAuth('CRM'));
 r.get('/meta', (_req, res) => res.json({ outcomes: VISIT_OUTCOMES, purposes: VISIT_PURPOSES, industries: INDUSTRIES, nationalities: NATIONALITIES, followTypes: FOLLOW_TYPES }));
 r.use('/', commonRouter('CRM'));
 r.use('/users', usersRouter('CRM'));
-r.use('/companies', companies);
+// Companies, visits and follow-ups are the same records as the Next.js "Client CRM" and "Visits & Follow-ups" modules, so the
+// Managing Director's Roles & Access matrix applies here too (md / nitija only reach the CRM; restrict-only, standard levels = full).
+r.use('/companies', mod('clients'), companies);
 r.use('/attendance', attendance);
-r.use('/visits', visits);
-r.use('/follow-ups', followups);
+r.use('/visits', mod('visits'), visits);
+r.use('/follow-ups', mod('visits'), followups);
 r.use('/leads', leads);
 r.use('/insights', insights);
 export default r;

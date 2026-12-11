@@ -150,15 +150,25 @@ export async function setUserActive(a: Actor, id: number, active: boolean): Prom
   const u = await prisma.user.findUnique({ where: { id } }); if (!u) return fail({ _: 'User not found.' });
   if (!active && u.role === 'md' && (await prisma.user.count({ where: { role: 'md', active: true, NOT: { id } } })) === 0) return fail({ _: 'At least one active Managing Director is required.' });
   await prisma.user.update({ where: { id }, data: { active } });
+  if (!active) await endAppSessions(id); // ERP / CRM sign-ins end too (they also re-check "active" on every request)
   await prisma.activityLog.create({ data: { workspace: a.workspace, userId: a.userId, role: a.role, entity: 'users', text: `User ${u.email} ${active ? 'enabled' : 'disabled'}` } });
   return { ok: true };
+}
+
+/**
+ * Ends every Recruitment ERP / Marketing CRM sign-in of a user (refresh sessions). Their access tokens already stop working at once,
+ * because each carries a password version that requireAuth compares (server/src/services/tokens.ts); Next.js cookies do the same.
+ */
+async function endAppSessions(userId: number) {
+  await prisma.refreshSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
 }
 
 export async function resetUserPassword(a: Actor, id: number, password: string): Promise<Result> {
   if (!can(a.role, 'users.manage')) return fail({ _: 'Only the Managing Director can manage users.' });
   if (pwError(password)) return fail({ password: pwError(password) });
   const u = await prisma.user.findUnique({ where: { id } }); if (!u) return fail({ _: 'User not found.' });
-  await prisma.user.update({ where: { id }, data: { passwordHash: await bcrypt.hash(password, 10) } });
+  await prisma.user.update({ where: { id }, data: { passwordHash: await bcrypt.hash(password, 10), failedLogins: 0, lockedUntil: null } });
+  await endAppSessions(id); // same as the ERP / CRM reset: every existing sign-in of this user ends
   await prisma.activityLog.create({ data: { workspace: a.workspace, userId: a.userId, role: a.role, entity: 'users', text: `Password reset for ${u.email}` } });
   return { ok: true };
 }
@@ -169,6 +179,7 @@ export async function changeOwnPassword(a: Actor, current: string, next: string)
   if (pwError(next)) return fail({ password: pwError(next) });
   if (norm(next) === norm(current)) return fail({ password: 'Choose a different password.' });
   await prisma.user.update({ where: { id: a.userId }, data: { passwordHash: await bcrypt.hash(next, 10), mustChangePassword: false } }); // same as the ERP's own change-password
+  await endAppSessions(a.userId); // ERP / CRM sign-ins of this user end; this Next.js session is renewed by the caller
   return { ok: true };
 }
 

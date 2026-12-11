@@ -40,7 +40,7 @@ function VacancyList() {
     <>
       <div className="mb-3 flex flex-wrap justify-end gap-2">
         <Button onClick={() => setAdding(true)}>+ New vacancy</Button>
-        <Button variant="secondary" onClick={() => api.download(`/corporate/vacancies?${qs}&format=csv`, 'corporate-vacancies.csv').catch(toast.error)}>Export CSV</Button>
+        <Button safe variant="secondary" onClick={() => api.download(`/corporate/vacancies?${qs}&format=csv`, 'corporate-vacancies.csv').catch(toast.error)}>Export CSV</Button>
       </div>
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Input label="Search" className="lg:col-span-2" placeholder="Vacancy, title, category or company" value={q.q} onChange={up('q')} />

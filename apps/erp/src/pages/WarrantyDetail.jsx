@@ -141,7 +141,7 @@ function ReplacementDialog({ record, onClose, onSaved }) {
     try { await api.post(`/warranty/${record.id}/replacement`, { candidateId: cand.id }); onSaved(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Record replacement candidate" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!cand} onClick={save}>Record</Button></>}>
+    <Modal open onClose={onClose} title="Record replacement candidate" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!cand} onClick={save}>Record</Button></>}>
       <div className="flex flex-col gap-3">
         <Lookup label="Replacement candidate" required value={cand} onChange={setCand} search={searchCandidates} render={candidateLabel} error={err?.fields?.candidateId} />
         <p className="text-xs text-muted">Choose an existing candidate record (different from the original candidate). Only the link is recorded.</p>
@@ -161,7 +161,7 @@ function DocCard({ cat, docs, canReplace, onNewVersion }) {
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
         {canReplace && <Button size="sm" variant="ghost" onClick={onNewVersion}>Replace (new version)</Button>}
-        {docs.length > 1 && <Button size="sm" variant="ghost" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {docs.length - 1} older</Button>}
+        {docs.length > 1 && <Button safe size="sm" variant="ghost" onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {docs.length - 1} older</Button>}
       </div>
       {old && <ul className="mt-2 border-t border-line pt-2 text-xs">{docs.filter((d) => d !== cur).map((d) => <li key={d.id} className="py-0.5"><button className="text-primary underline" onClick={() => api.openFile(d.file.id).catch(toast.error)}>v{d.version} · {d.file.originalName}</button> <span className="text-muted">{fmtDate(d.createdAt)}{d.uploadedBy ? ` · ${d.uploadedBy}` : ''}</span></li>)}</ul>}
     </div>
@@ -177,7 +177,7 @@ function UploadDoc({ caseId, categories, initial, onClose, onSaved }) {
     try { onSaved(await api.upload(`/warranty/${caseId}/documents`, fd)); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={initial.category ? `New version · ${docLabel(initial.category)}` : 'Upload document'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!cat || !file} onClick={save}>Upload</Button></>}>
+    <Modal open onClose={onClose} title={initial.category ? `New version · ${docLabel(initial.category)}` : 'Upload document'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!cat || !file} onClick={save}>Upload</Button></>}>
       <div className="flex flex-col gap-3">
         <Select label="Document type" required options={categories.map((k) => [k, docLabel(k)])} value={cat} onChange={(e) => setCat(e.target.value)} disabled={!!initial.category} error={err?.fields?.category} />
         <Input label="File (PDF, image or Word)" required type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(e) => setFile(e.target.files[0] || null)} error={err?.fields?.file} />

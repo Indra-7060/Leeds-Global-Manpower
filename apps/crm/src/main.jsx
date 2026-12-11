@@ -21,9 +21,9 @@ import Performance from './pages/Performance';
 const nav = [
   { to: '/', label: 'Dashboard', short: 'Home', icon: '◧', mobile: true },
   { to: '/attendance', label: 'Office attendance', short: 'Office', icon: '⏱', mobile: true },
-  { to: '/visits', label: 'Company visits', short: 'Visits', icon: '📍', mobile: true },
-  { to: '/follow-ups', label: 'Follow-ups', short: 'Follow-ups', icon: '☎', mobile: true },
-  { to: '/companies', label: 'Companies', icon: '🏢' },
+  { to: '/visits', label: 'Company visits', short: 'Visits', icon: '📍', mobile: true, module: 'visits' },
+  { to: '/follow-ups', label: 'Follow-ups', short: 'Follow-ups', icon: '☎', mobile: true, module: 'visits' },
+  { to: '/companies', label: 'Companies', icon: '🏢', module: 'clients' },
   { to: '/leads', label: 'Leads → Recruitment', icon: '➜' },
   { to: '/performance', label: 'Performance reports', icon: '📊' },
   { to: '/team', label: 'Team', icon: '👥', perm: 'crm.users.manage' },

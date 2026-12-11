@@ -2,8 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
-import { app, makeUser, login } from './helpers';
-import { initSockets, emitApp, closeSockets } from '../src/services/sockets';
+import { app, makeUser, login, PASSWORD } from './helpers';
+import { prisma } from '../src/db';
+import { initSockets, emitApp, closeSockets, revalidateSockets } from '../src/services/sockets';
 
 let server: http.Server; let url = '';
 beforeAll(async () => {
@@ -37,5 +38,38 @@ describe('realtime (Socket.IO)', () => {
     emitApp('CRM', 'visit:changed', { id: 42 });
     expect(await got).toEqual({ id: 42 });
     socket.close();
+  });
+});
+
+describe('live-update connections end when the account changes', () => {
+  const closed = (socket: Socket) => new Promise<string>((r) => socket.once('disconnect', (reason) => r(reason)));
+  it('a password change (here: as the Next.js app does it, directly in the database) ends open connections at the next re-check', async () => {
+    const u = await makeUser('nitija'); const s = await login('erp', u.username!);
+    const { socket, error } = await open({ app: 'ERP', token: s.token });
+    expect(error).toBeUndefined();
+    const gone = closed(socket);
+    await prisma.user.update({ where: { id: u.id }, data: { passwordHash: '$2b$10$' + 'y'.repeat(53) } });
+    expect(await revalidateSockets()).toBeGreaterThanOrEqual(1);
+    expect(await gone).toBe('io server disconnect');
+    expect((await open({ app: 'ERP', token: s.token })).error).toBe('unauthorized'); // the old token cannot reconnect
+  });
+  it('deactivation through the API ends the connection at once', async () => {
+    const md = await login('erp', (await makeUser('md')).username!);
+    const u = await makeUser('rec_team'); const s = await login('erp', u.username!);
+    const { socket } = await open({ app: 'ERP', token: s.token });
+    const gone = closed(socket);
+    expect((await md.put(`/users/${u.id}`, { active: false })).status).toBe(200);
+    expect(await gone).toBe('io server disconnect');
+  });
+  it('the device that changed its own password keeps working after it refreshes', async () => {
+    const u = await makeUser('mkt_exec'); const s = await login('crm', u.username!);
+    const { socket } = await open({ app: 'CRM', token: s.token });
+    const gone = closed(socket);
+    expect((await s.post('/auth/change-password', { currentPassword: PASSWORD, newPassword: 'Fresh-Password-789' })).status).toBe(200);
+    await gone;
+    const fresh = await s.agent.post('/api/crm/auth/refresh');
+    const again = await open({ app: 'CRM', token: fresh.body.accessToken });
+    expect(again.error).toBeUndefined();
+    again.socket.close();
   });
 });

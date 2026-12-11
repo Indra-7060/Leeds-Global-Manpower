@@ -80,7 +80,7 @@ function ReviewCv({ item, onClose, onSaved, onChanged }) {
     } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal wide open onClose={onClose} title="Review CV" footer={done ? <Button onClick={onClose}>Close</Button> : <><Button variant="ghost" onClick={() => saveOnly('Ignored')}>Ignore</Button><Button variant="secondary" onClick={() => saveOnly('Reviewed')}>Save</Button><Button loading={busy} disabled={!order || !country || !v.fullName} onClick={create}>Create candidate</Button></>}>
+    <Modal wide open onClose={onClose} title="Review CV" footer={done ? <Button safe onClick={onClose}>Close</Button> : <><Button variant="ghost" onClick={() => saveOnly('Ignored')}>Ignore</Button><Button variant="secondary" onClick={() => saveOnly('Reviewed')}>Save</Button><Button loading={busy} disabled={!order || !country || !v.fullName} onClick={create}>Create candidate</Button></>}>
       <div className="flex flex-col gap-4">
         <CvFile item={item} done={done} onChanged={onChanged} />
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -126,7 +126,7 @@ function CvFile({ item, done, onChanged }) {
           {current ? <b>{item.filename}</b> : <span className="text-muted">No file attached{item.type === 'manual' ? ' – entered manually' : ''}</span>}
           {item.emailSubject && <span className="text-muted"> · “{item.emailSubject}”</span>}</span>
         <span className="flex flex-wrap gap-2">
-          {current && <Button size="sm" variant="secondary" onClick={() => api.openFile(current.fileId).catch(toast.error)}>Open CV</Button>}
+          {current && <Button safe size="sm" variant="secondary" onClick={() => api.openFile(current.fileId).catch(toast.error)}>Open CV</Button>}
           {!done && <label className={`inline-flex cursor-pointer items-center rounded-xl border border-line bg-surface px-3 py-1.5 text-sm font-semibold ${busy ? 'opacity-60' : 'hover:bg-primary-xl'}`}>
             {busy ? 'Uploading…' : current ? 'Replace file' : 'Attach CV file'}
             <input type="file" accept=".pdf,.doc,.docx,.rtf,.odt,.jpg,.jpeg,.png,.webp" className="sr-only" disabled={busy} onChange={(e) => { attach(e.target.files?.[0]); e.target.value = ''; }} />
@@ -153,7 +153,7 @@ function ManualCv({ onClose, onSaved }) {
   const save = async () => { setBusy(true); setErr(null); try { onSaved(await api.post('/cv/intake/manual', clean(v))); } catch (e) { setErr(e); } finally { setBusy(false); } };
   const f = err?.fields || {};
   return (
-    <Modal wide open onClose={onClose} title="Enter CV manually" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!v.fullName.trim()} onClick={save}>Save CV</Button></>}>
+    <Modal wide open onClose={onClose} title="Enter CV manually" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!v.fullName.trim()} onClick={save}>Save CV</Button></>}>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Input label="Full name" required className="col-span-2" value={v.fullName} onChange={set('fullName')} error={f.fullName} />
         <Input label="Passport" value={v.passportNo} onChange={set('passportNo')} error={f.passportNo} />

@@ -57,7 +57,7 @@ function Cases({ meta, fin }) {
     <>
       <div className="mb-3 flex flex-wrap justify-end gap-2">
         <Button onClick={() => setAdding(true)}>+ New sponsor case</Button>
-        <Button variant="secondary" onClick={() => api.download(`/domestic?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
+        <Button safe variant="secondary" onClick={() => api.download(`/domestic?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
       </div>
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Input label="Search" className="sm:col-span-2" placeholder="Case, sponsor, mobile, worker…" value={q.q} onChange={upd('q')} />
@@ -96,7 +96,7 @@ function Guarantees({ meta, fin, initialState }) {
   useRealtime(['domestic:changed'], rows.reload);
   return (
     <>
-      <div className="mb-3 flex justify-end"><Button variant="secondary" onClick={() => api.download(`/domestic/guarantees?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></div>
+      <div className="mb-3 flex justify-end"><Button safe variant="secondary" onClick={() => api.download(`/domestic/guarantees?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></div>
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3">
         <Input label="Search" className="sm:col-span-2" placeholder="Case, sponsor or worker" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value })} />
         <Select label="State" placeholder="Any" options={['Active', 'Expiring soon', 'Expired']} value={q.state} onChange={(e) => setQ({ ...q, state: e.target.value })} />
@@ -136,7 +136,7 @@ function Payments({ meta }) {
         <Stat label="Received" value={money(t.received)} hint="Receipts issued" tone="green" />
         <Stat label="Balance due" value={money(t.balance)} hint="Not counted as earned revenue" tone="red" />
       </div>}
-      <Section title="Sponsor accounts" actions={<Button size="sm" variant="secondary" onClick={() => api.download(`/domestic/balances?${bqs}&format=csv`).catch(toast.error)}>Export CSV</Button>}>
+      <Section title="Sponsor accounts" actions={<Button safe size="sm" variant="secondary" onClick={() => api.download(`/domestic/balances?${bqs}&format=csv`).catch(toast.error)}>Export CSV</Button>}>
         <div className="mb-3 grid gap-3 sm:grid-cols-3">
           <Input label="Search" className="sm:col-span-2" placeholder="Case or sponsor" value={b.q} onChange={(e) => setB({ ...b, q: e.target.value })} />
           <Select label="Status" placeholder="Any" options={['Balance due', 'Settled', 'No fee agreement']} value={b.state} onChange={(e) => setB({ ...b, state: e.target.value })} />
@@ -152,7 +152,7 @@ function Payments({ meta }) {
           { key: 'pay', label: '', render: (c) => <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); setPay(c); }}>+ Payment</Button> },
         ]} />}
       </Section>
-      <Section title="Receipt & payment ledger" className="mt-4" actions={<Button size="sm" variant="secondary" onClick={() => api.download(`/domestic/payments?${lqs}&format=csv`).catch(toast.error)}>Export CSV</Button>}>
+      <Section title="Receipt & payment ledger" className="mt-4" actions={<Button safe size="sm" variant="secondary" onClick={() => api.download(`/domestic/payments?${lqs}&format=csv`).catch(toast.error)}>Export CSV</Button>}>
         <div className="mb-3 grid gap-3 sm:grid-cols-3">
           <Input label="Search" className="sm:col-span-2" placeholder="Receipt, reference, case or sponsor" value={l.q} onChange={(e) => setL({ ...l, q: e.target.value, page: 1 })} />
           <Select label="Direction" placeholder="Any" options={['Incoming', 'Outgoing']} value={l.direction} onChange={(e) => setL({ ...l, direction: e.target.value, page: 1 })} />
@@ -187,7 +187,7 @@ function Refunds({ meta, initialStatus }) {
     <>
       <div className="mb-3 flex flex-wrap justify-end gap-2">
         <Button onClick={() => setAdding(true)}>+ Refund claim</Button>
-        <Button variant="secondary" onClick={() => api.download(`/domestic/refunds?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
+        <Button safe variant="secondary" onClick={() => api.download(`/domestic/refunds?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
       </div>
       <div className="mb-4"><RefundRuleNotice rule={meta.refundRule} /></div>
       <Section title="Refund estimate (calculator)" className="mb-4"><RefundCalc meta={meta} /></Section>

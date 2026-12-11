@@ -33,7 +33,7 @@ export function TermForm({ term, onClose, onSaved }) {
   };
   return (
     <Modal open onClose={onClose} title={term ? 'Edit service-charge agreement' : 'New service-charge agreement'} wide
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
+      footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       <ErrorBox error={meta.error} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Lookup label="Client (Blue-Collar)" required value={client} onChange={(c) => { setClient(c); setV((s) => ({ ...s, orderId: '' })); }} search={searchCompanies} error={f.clientId} />
@@ -66,7 +66,7 @@ export function InvoiceForm({ term, onClose, onSaved }) {
     try { onSaved(await api.post('/service-fees/invoices', { termId: term.id, ...clean(v), ...(perWorker ? {} : { workers: 1 }) })); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Create service-charge invoice" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Create invoice</Button></>}>
+    <Modal open onClose={onClose} title="Create service-charge invoice" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Create invoice</Button></>}>
       <p className="mb-3 text-sm text-ink-2"><b>{term.client?.name}</b> · {term.basisLabel} · {sfMoney(term.currency, term.amount)} · trigger “{term.trigger}”</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {perWorker
@@ -94,7 +94,7 @@ export function ReceiptForm({ invoice, currency, onClose, onSaved }) {
     try { onSaved(await api.post(`/service-fees/invoices/${invoice.id}/receipts`, clean(v))); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`Receipt — ${invoice.code}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save receipt</Button></>}>
+    <Modal open onClose={onClose} title={`Receipt — ${invoice.code}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save receipt</Button></>}>
       <p className="mb-3 text-sm text-ink-2">Outstanding: <b>{sfMoney(currency, invoice.outstanding)}</b>. A receipt number is issued automatically.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Date received" required type="date" value={v.date} onChange={set('date')} error={f.date} />
@@ -118,7 +118,7 @@ export function CancelInvoiceDialog({ invoice, currency, onClose, onDone }) {
     try { await api.post(`/service-fees/invoices/${invoice.id}/cancel`, { reason: reason.trim() }); toast(`${invoice.code} cancelled`); onDone(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`Cancel invoice ${invoice.code}`} footer={<><Button variant="secondary" onClick={onClose}>Keep invoice</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={go}>Cancel invoice</Button></>}>
+    <Modal open onClose={onClose} title={`Cancel invoice ${invoice.code}`} footer={<><Button safe variant="secondary" onClick={onClose}>Keep invoice</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={go}>Cancel invoice</Button></>}>
       <p className="mb-3 text-sm">Only invoices without receipts can be cancelled. The invoice is kept with its reason; the workers it covered become invoiceable again.</p>
       <Textarea label="Reason" required maxLength={190} value={reason} onChange={(e) => setReason(e.target.value)} error={err?.fields?.reason} />
       <div className="mt-3"><ErrorBox error={err} /></div>

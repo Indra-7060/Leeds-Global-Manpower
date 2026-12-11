@@ -54,7 +54,7 @@ function Agreements({ onChanged }) {
     <>
       <div className="mb-3 flex flex-wrap justify-end gap-2">
         <Button onClick={() => setAdding(true)}>+ New agreement</Button>
-        <Button variant="secondary" onClick={() => api.download(`/service-fees/terms?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
+        <Button safe variant="secondary" onClick={() => api.download(`/service-fees/terms?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
       </div>
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:items-end">
         <Input label="Search" className="sm:col-span-3 lg:col-span-2" placeholder="Client, order, trigger or notes" value={q.q} onChange={upd('q')} />
@@ -98,7 +98,7 @@ function Invoices({ onChanged }) {
   const totals = Object.entries(rows.data?.totals || {});
   return (
     <>
-      <div className="mb-3 flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={() => api.download(`/service-fees/invoices?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></div>
+      <div className="mb-3 flex flex-wrap justify-end gap-2"><Button safe variant="secondary" onClick={() => api.download(`/service-fees/invoices?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></div>
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:items-end">
         <Input label="Search" className="sm:col-span-3 lg:col-span-2" placeholder="Invoice, invoice no. or client" value={q.q} onChange={upd('q')} />
         <Select label="Status" placeholder="All" options={meta.data?.states || ['Unpaid', 'Partial', 'Paid', 'Cancelled']} value={q.state} onChange={upd('state')} />
@@ -137,7 +137,7 @@ function Receipts() {
   const totals = Object.entries(rows.data?.totals || {});
   return (
     <>
-      <div className="mb-3 flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={() => api.download(`/service-fees/receipts?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></div>
+      <div className="mb-3 flex flex-wrap justify-end gap-2"><Button safe variant="secondary" onClick={() => api.download(`/service-fees/receipts?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></div>
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:items-end">
         <Input label="Search" className="sm:col-span-3 lg:col-span-2" placeholder="Receipt, invoice, client or reference" value={q.q} onChange={upd('q')} />
         <Select label="Currency" placeholder="All" options={meta.data?.currencies || []} value={q.currency} onChange={upd('currency')} />

@@ -15,8 +15,8 @@ export function RefundDecision({ id, code }: { id: number; code: string }) {
   const run = () => start(async () => { const r = await decideRefundAction(id, open!, note); toast(r.ok ? (r.message ?? 'Done') : (r.errors?._ ?? 'Not allowed'), r.ok ? 'ok' : 'err'); if (r.ok) setOpen(null); });
   return (
     <>
-      <button className="btn small" type="button" onClick={() => setOpen('Approved')}>Approve</button>
-      <button className="btn danger small" type="button" onClick={() => setOpen('Rejected')}>Reject</button>
+      <button className="btn small mut" type="button" onClick={() => setOpen('Approved')}>Approve</button>
+      <button className="btn danger small mut" type="button" onClick={() => setOpen('Rejected')}>Reject</button>
       {open && (
         <Modal title={`${open === 'Approved' ? 'Approve' : 'Reject'} refund claim ${code}`} narrow onClose={() => setOpen(null)}
           footer={<><button className="btn secondary" type="button" onClick={() => setOpen(null)}>Cancel</button><button className="btn" type="button" onClick={run} disabled={pending || !note.trim()}>{pending ? 'Saving…' : open}</button></>}>
@@ -33,13 +33,13 @@ export function RefundDecision({ id, code }: { id: number; code: string }) {
 export function AllocationDecision({ id, approve = true }: { id: number; approve?: boolean }) {
   const [pending, start] = useTransition(); const toast = useToast();
   const run = (d: 'Approved' | 'Rejected') => start(async () => { const r = await decideAllocationAction(id, d); toast(r.ok ? (r.message ?? 'Done') : (r.errors?._ ?? 'Not allowed'), r.ok ? 'ok' : 'err'); });
-  return <>{approve && <button className="btn small" type="button" disabled={pending} onClick={() => run('Approved')}>Approve</button>}<button className="btn danger small" type="button" disabled={pending} onClick={() => run('Rejected')}>Reject</button></>;
+  return <>{approve && <button className="btn small mut" type="button" disabled={pending} onClick={() => run('Approved')}>Approve</button>}<button className="btn danger small mut" type="button" disabled={pending} onClick={() => run('Rejected')}>Reject</button></>;
 }
 
 export function TaskToggle({ id, done }: { id: number; done: boolean }) {
   const [pending, start] = useTransition(); const toast = useToast();
   const run = () => start(async () => { const r = await setTaskStatusAction(id, done ? 'Open' : 'Done'); toast(r.ok ? (r.message ?? 'Done') : (r.errors?._ ?? 'Not allowed'), r.ok ? 'ok' : 'err'); });
-  return <button className={`btn small ${done ? 'secondary' : ''}`} type="button" disabled={pending} onClick={run}>{done ? 'Reopen' : 'Mark done'}</button>;
+  return <button className={`btn small mut ${done ? 'secondary' : ''}`} type="button" disabled={pending} onClick={run}>{done ? 'Reopen' : 'Mark done'}</button>;
 }
 
 /** Upload a NEW version of a contract. The file is sent to /api/contracts/upload (type, size and content are re-checked there). */
@@ -58,7 +58,7 @@ export function ContractUpload({ contractId, code, maxMB }: { contractId: number
   };
   return (
     <>
-      <button className="btn secondary small" type="button" onClick={() => { setOpen(true); setErr(''); }}>Upload file</button>
+      <button className="btn secondary small mut" type="button" onClick={() => { setOpen(true); setErr(''); }}>Upload file</button>
       {open && (
         <Modal title={`Upload a file to ${code}`} narrow onClose={() => setOpen(false)}
           footer={<><button className="btn secondary" type="button" onClick={() => setOpen(false)}>Cancel</button><button className="btn" type="button" onClick={send} disabled={busy}>{busy ? 'Uploading…' : 'Upload'}</button></>}>
@@ -97,7 +97,7 @@ export function RefundCalc() {
 export function ArchiveButton({ id, archived }: { id: number; archived: boolean }) {
   const [pending, start] = useTransition(); const toast = useToast();
   const run = () => start(async () => { const r = await archiveContractAction(id, !archived); toast(r.ok ? (r.message ?? 'Done') : (r.errors?._ ?? 'Not allowed'), r.ok ? 'ok' : 'err'); });
-  return <button className="btn ghost small" type="button" disabled={pending} onClick={run} title={archived ? 'Show again in the active list and alerts' : 'Hide from the active list and alerts (nothing is deleted)'}>{archived ? 'Restore' : 'Archive'}</button>;
+  return <button className="btn ghost small mut" type="button" disabled={pending} onClick={run} title={archived ? 'Show again in the active list and alerts' : 'Hide from the active list and alerts (nothing is deleted)'}>{archived ? 'Restore' : 'Archive'}</button>;
 }
 
 /** Add / remove extra choices for a list that was fixed in the config file. Standard choices cannot be removed. */
@@ -109,7 +109,7 @@ export function ListEditor({ kind, label, base, items }: { kind: string; label: 
     <div style={{ marginBottom: 18 }}>
       <strong>{label}</strong>
       <div className="flow" style={{ margin: '8px 0' }}>{base.map(b => <span key={b}>{b}</span>)}{items.map(i => <span key={i.id} style={{ background: '#e6f7ef' }}>{i.value} <button type="button" className="btn ghost small" aria-label={`Remove ${i.value}`} disabled={pending} onClick={() => del(i.id)} style={{ padding: '0 6px' }}>×</button></span>)}</div>
-      <div className="row"><input className="input" style={{ maxWidth: 280 }} placeholder="New choice…" aria-label={`New ${label}`} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add(); }} /><button className="btn small" type="button" disabled={pending || !text.trim()} onClick={add}>+ Add</button></div>
+      <div className="row mut"><input className="input" style={{ maxWidth: 280 }} placeholder="New choice…" aria-label={`New ${label}`} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add(); }} /><button className="btn small" type="button" disabled={pending || !text.trim()} onClick={add}>+ Add</button></div>
     </div>
   );
 }

@@ -10,9 +10,19 @@ const BTN = {
   danger: 'bg-bad text-white hover:brightness-95',
   gold: 'bg-gold text-white hover:brightness-95',
 };
-export function Button({ variant = 'primary', size = 'md', className, loading, children, ...p }) {
+/**
+ * View-only modules (the Managing Director's Roles & Access matrix): AppShell provides `true` for the current page. Every Button is then
+ * disabled unless it is marked `safe` (export / download / open a file / show-hide / close). Deny-by-default: a read-only button that was
+ * not marked only becomes unavailable — it can never let a change through. The API refuses the change in any case.
+ */
+const ReadOnlyCtx = createContext(false);
+export const ReadOnlyProvider = ReadOnlyCtx.Provider;
+export const useReadOnly = () => useContext(ReadOnlyCtx);
+export const VIEW_ONLY_HINT = 'View only — your role can look at this module but not add or change records';
+export function Button({ variant = 'primary', size = 'md', className, loading, safe, children, ...p }) {
+  const ro = useContext(ReadOnlyCtx) && !safe;
   return (
-    <button {...p} disabled={p.disabled || loading}
+    <button {...p} title={ro ? VIEW_ONLY_HINT : p.title} disabled={p.disabled || loading || ro}
       className={cx('inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition disabled:cursor-not-allowed disabled:opacity-50', size === 'sm' ? 'px-3 py-1.5 text-sm' : size === 'lg' ? 'px-5 py-3 text-base' : 'px-4 py-2.5 text-[15px]', BTN[variant], className)}>
       {loading && <Spinner className="h-4 w-4" />}{children}
     </button>

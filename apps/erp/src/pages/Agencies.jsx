@@ -30,7 +30,7 @@ function AgencyForm({ agency, isAdmin, onClose, onSaved, onArchive, onRestore })
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const save = async () => { try { agency.id ? await api.put(`/agencies/${agency.id}`, clean(v)) : await api.post('/agencies', clean(v)); onSaved(); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title={agency.id ? 'Edit agency' : 'Add agency'} footer={<>{agency.id && !agency.archivedAt && isAdmin && <Button variant="ghost" className="mr-auto text-bad" onClick={onArchive}>Archive…</Button>}<Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={agency.id ? 'Edit agency' : 'Add agency'} footer={<>{agency.id && !agency.archivedAt && isAdmin && <Button variant="ghost" className="mr-auto text-bad" onClick={onArchive}>Archive…</Button>}<Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
       <ArchivedBanner record={agency} canRestore={isAdmin} onRestore={onRestore} />
       <div className="grid grid-cols-2 gap-3">
         <Input label="Agency name" required className="col-span-2" value={v.name} onChange={set('name')} error={err?.fields?.name} />

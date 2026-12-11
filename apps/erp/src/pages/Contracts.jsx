@@ -28,7 +28,7 @@ function ContractLibrary({ manage }) {
   return (
     <>
       <PageHeader title="Contract Library" subtitle="Company folders for Blue-Collar and Corporate · individual sponsor folders for Domestic · every version kept"
-        actions={<>{manage && <Button onClick={() => setAdding(true)}>+ New contract</Button>}<Button variant="secondary" loading={busy === 'csv'} onClick={() => download('csv', `/contracts?${qs}&format=csv`, 'contracts.csv')}>Export CSV</Button></>} />
+        actions={<>{manage && <Button onClick={() => setAdding(true)}>+ New contract</Button>}<Button safe variant="secondary" loading={busy === 'csv'} onClick={() => download('csv', `/contracts?${qs}&format=csv`, 'contracts.csv')}>Export CSV</Button></>} />
       <Tabs value={q.division} onChange={(division) => pick({ division })} tabs={DIVISION_TABS.map(([k, l]) => [k, l, d?.tabs?.[k]?.[arch ? 'archived' : 'active']])} />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Contracts" value={m ? m.active : '…'} hint={m ? `${m.files} file(s) stored${m.archived ? ` · ${m.archived} archived` : ''}` : ''} onClick={() => pick({ band: '', archived: '' })} />
@@ -52,7 +52,7 @@ function ContractLibrary({ manage }) {
           { key: 'expiry', label: 'Expiry', render: (c) => (c.expiryDate ? <>{fmtDate(c.expiryDate)}<div><ExpiryBadge band={c.band} /></div></> : '—') },
           { key: 'files', label: 'Files (original + versions)', hideMobile: true, render: (c) => (c.versions.length ? (
             <div className="flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
-              {c.versions.map((v, i) => <Button key={v.id} size="sm" variant={i === c.versions.length - 1 ? 'secondary' : 'ghost'} title={v.filename} loading={busy === `v${v.id}`} onClick={() => download(`v${v.id}`, `/contracts/versions/${v.id}/download`, v.filename)}>⇩ v{v.version}</Button>)}
+              {c.versions.map((v, i) => <Button safe key={v.id} size="sm" variant={i === c.versions.length - 1 ? 'secondary' : 'ghost'} title={v.filename} loading={busy === `v${v.id}`} onClick={() => download(`v${v.id}`, `/contracts/versions/${v.id}/download`, v.filename)}>⇩ v{v.version}</Button>)}
             </div>) : <span className="text-muted">No file yet</span>) },
         ]} />
       )}
@@ -60,8 +60,8 @@ function ContractLibrary({ manage }) {
       {d?.folders?.length > 0 && (
         <Section title="Download a whole folder (ZIP)" className="mt-4">
           <div className="flex flex-wrap gap-2">
-            {d.folders.map((f) => <Button key={f.key} size="sm" variant="secondary" loading={busy === f.key} onClick={() => download(f.key, `/contracts/zip?${f.key}`, 'contracts.zip')}>⇩ {f.name} ({f.files} file{f.files > 1 ? 's' : ''})</Button>)}
-            {q.division !== 'all' && <Button size="sm" loading={busy === 'division'} onClick={() => download('division', `/contracts/zip?division=${q.division}`, 'contracts.zip')}>⇩ Whole division</Button>}
+            {d.folders.map((f) => <Button safe key={f.key} size="sm" variant="secondary" loading={busy === f.key} onClick={() => download(f.key, `/contracts/zip?${f.key}`, 'contracts.zip')}>⇩ {f.name} ({f.files} file{f.files > 1 ? 's' : ''})</Button>)}
+            {q.division !== 'all' && <Button safe size="sm" loading={busy === 'division'} onClick={() => download('division', `/contracts/zip?division=${q.division}`, 'contracts.zip')}>⇩ Whole division</Button>}
           </div>
         </Section>
       )}

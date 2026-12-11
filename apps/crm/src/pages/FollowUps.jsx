@@ -22,7 +22,7 @@ export default function FollowUps() {
     <>
       <PageHeader title="Follow-ups" subtitle="Reminders are stored on the server and raised in the app when due." actions={<>
         <Button onClick={() => setAdding(true)}>+ New follow-up</Button>
-        <Button variant="secondary" onClick={() => api.download(`/follow-ups?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
+        <Button safe variant="secondary" onClick={() => api.download(`/follow-ups?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
       </>} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <Tabs value={bucket} onChange={(b) => setSp({ bucket: b })} tabs={[['overdue', 'Overdue', c.overdue], ['today', 'Today', c.today], ['upcoming', 'Upcoming', c.upcoming], ['done', 'Completed']]} />
@@ -74,7 +74,7 @@ function FollowUpAction({ act, onClose, onDone }) {
     } catch (e) { setErr(e); }
   };
   return (
-    <Modal open onClose={onClose} title={act.kind === 'complete' ? `Follow-up done · ${act.f.client.name}` : `Reschedule · ${act.f.client.name}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={act.kind === 'complete' ? !outcome.trim() : !next.type}>Save</Button></>}>
+    <Modal open onClose={onClose} title={act.kind === 'complete' ? `Follow-up done · ${act.f.client.name}` : `Reschedule · ${act.f.client.name}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={act.kind === 'complete' ? !outcome.trim() : !next.type}>Save</Button></>}>
       <div className="flex flex-col gap-4">
         {act.kind === 'complete' && <Textarea label="What happened?" required value={outcome} onChange={(e) => setOutcome(e.target.value)} />}
         <div><div className="mb-2 text-sm font-semibold text-ink-2">{act.kind === 'complete' ? 'Next follow-up' : 'New time'}</div><FollowUpPicker value={next} onChange={setNext} allowNone={act.kind === 'complete'} /></div>
@@ -89,7 +89,7 @@ function NewFollowUp({ onClose, onDone }) {
   const [err, setErr] = useState(null);
   const save = async () => { try { await api.post('/follow-ups', { clientId: company.clientId, ...f }); onDone(); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title="New follow-up" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!company.clientId || !f.type}>Save</Button></>}>
+    <Modal open onClose={onClose} title="New follow-up" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!company.clientId || !f.type}>Save</Button></>}>
       <div className="flex flex-col gap-4">
         <CompanyPicker value={company} onChange={setCompany} label="Existing company" />
         {company.name && !company.clientId && <p className="text-xs text-warn">Pick a company from the list. New companies are added through a visit or the Companies page.</p>}

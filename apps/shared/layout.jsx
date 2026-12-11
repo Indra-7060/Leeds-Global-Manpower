@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from './auth';
 import { onNotification, useRealtime } from './realtime';
 import { Logo } from './auth';
-import { Badge, cx, useToast } from './ui';
+import { Badge, ReadOnlyProvider, cx, useToast } from './ui';
 import { since } from './format';
 
 /**
@@ -21,6 +21,7 @@ export function AppShell({ nav, appName, accent }) {
   // a typed URL of a closed module shows a notice instead of the page (the API refuses it anyway)
   const owner = nav.filter((n) => n.to && n.to !== '/' && (loc.pathname === n.to || loc.pathname.startsWith(n.to + '/'))).sort((a, b) => b.to.length - a.to.length)[0];
   const denied = owner && !allowed(owner) ? owner : null;
+  const viewOnly = !denied && owner?.module && user?.access?.[owner.module] === 'view' ? owner : null;
   const mobile = items.filter((n) => n.mobile).slice(0, 4);
   const ws = api.workspace || (user?.canSwitchWorkspace ? '' : '');
   const Links = ({ onClick }) => (
@@ -62,7 +63,9 @@ export function AppShell({ nav, appName, accent }) {
         <div role="alert" className="rounded-2xl border border-line bg-surface p-6"><h1 className="text-lg font-bold">No access</h1>
           <p className="mt-1 text-sm text-muted">Your role ({user?.roleLabel ?? user?.role}) does not have access to “{denied.label}”. Ask the Managing Director if you need it.</p>
           <NavLink to="/" className="mt-3 inline-block text-sm font-semibold text-primary">Back to the dashboard</NavLink></div>
-      ) : <Outlet />}</main>
+      ) : <ReadOnlyProvider value={!!viewOnly}>
+        {viewOnly && <div role="status" className="mb-4 rounded-2xl border border-warn/30 bg-warn-l px-4 py-3 text-sm text-ink"><b>View only.</b> Your role can look at “{viewOnly.label}” but not add, change or delete records. Ask the Managing Director if you need more.</div>}
+        <Outlet /></ReadOnlyProvider>}</main>
       {mobile.length > 0 && (
         <nav className="no-print fixed inset-x-0 bottom-0 z-20 grid border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" style={{ gridTemplateColumns: `repeat(${mobile.length + 1}, minmax(0,1fr))` }}>
           {mobile.map((n) => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', isActive ? 'text-primary' : 'text-muted')}><span className="text-lg leading-none">{n.icon}</span>{n.short || n.label}</NavLink>)}

@@ -74,7 +74,7 @@ export default function ImportWizard({ canFinance }: { canFinance: boolean }) {
                 <select className="input" id={`map_${f}`} value={mapping[f] ?? ''} onChange={e => { setMapping(m => ({ ...m, [f]: e.target.value })); setAnalysis(null); }}>
                   <option value="">-- Not mapped --</option>{parsed.columns.map((c, i) => <option key={i} value={String(i)}>{c}</option>)}</select></div>))}</div>
             <p className="muted">{parsed.rowCount} rows found. <span className="req">*</span> = required. {missing.length ? <b>Still to map: {missing.map(nice).join(', ')}.</b> : 'All required columns are mapped.'}</p>
-            <button className="btn" type="button" onClick={validate} disabled={busy}>{busy ? 'Working…' : `Validate ${parsed.rowCount} rows`}</button>
+            <button className="btn mut" type="button" onClick={validate} disabled={busy}>{busy ? 'Working…' : `Validate ${parsed.rowCount} rows`}</button>
           </section>
 
           <section className="panel"><h3>Step 4 — Preview first five source rows</h3>
@@ -94,7 +94,7 @@ export default function ImportWizard({ canFinance }: { canFinance: boolean }) {
           {analysis.newClients.length > 0 && <p className="muted">{analysis.newClients.length} client name(s) not in the register will be added as Prospect: {analysis.newClients.slice(0, 6).join(', ')}{analysis.newClients.length > 6 ? '…' : ''}</p>}
           {analysis.warnings > 0 && <p className="muted">{analysis.warnings} valid row(s) carry warnings (e.g. unknown category, new client) — they will still import.</p>}
           <div className="row" style={{ marginTop: 14 }}>
-            <button className="btn" type="button" disabled={!analysis.valid || busy} onClick={() => setConfirm(true)}>Import {analysis.valid} valid row(s)</button>
+            <button className="btn mut" type="button" disabled={!analysis.valid || busy} onClick={() => setConfirm(true)}>Import {analysis.valid} valid row(s)</button>
             {(analysis.invalid > 0 || analysis.duplicates > 0) && <button className="btn secondary" type="button" onClick={() => file && downloadFrom('/api/import', toast, { method: 'POST', body: body(file, 'problems', target, parsed.sheetIndex, mapping) })}>Download rejected / duplicate rows (CSV)</button>}
           </div>
         </section>

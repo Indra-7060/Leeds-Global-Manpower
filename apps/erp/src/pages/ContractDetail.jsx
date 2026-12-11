@@ -27,7 +27,7 @@ function Contract() {
       <PageHeader back={<Link to="/contracts" className="mb-1 inline-block text-sm font-semibold text-primary">← Contracts</Link>} title={`${x.code} · ${x.title}`} subtitle={<>{x.divisionLabel} · {owner}</>}
         actions={<>
           {manage && <Button onClick={() => setModal('upload')}>Upload new version</Button>}
-          {x.versions.length > 0 && <Button variant="secondary" loading={busy === 'zip'} onClick={() => download('zip', `/contracts/zip?contract=${x.id}`, `${x.code}.zip`)}>Download all (ZIP)</Button>}
+          {x.versions.length > 0 && <Button safe variant="secondary" loading={busy === 'zip'} onClick={() => download('zip', `/contracts/zip?contract=${x.id}`, `${x.code}.zip`)}>Download all (ZIP)</Button>}
           {manage && <Button variant="secondary" onClick={() => setModal('edit')}>Edit</Button>}
           {manage && !x.archivedAt && <Button variant="ghost" onClick={() => setModal('archive')}>Archive</Button>}
         </>} />
@@ -47,7 +47,7 @@ function Contract() {
           { key: 'uploaded', label: 'Uploaded', render: (v) => <>{fmtDateTime(v.uploadedAt)}{v.uploadedBy && <div className="text-xs text-muted">{v.uploadedBy}</div>}</> },
           { key: 'note', label: 'Note', hideMobile: true, render: (v) => v.note || '—' },
           { key: 'sha', label: 'SHA-256', hideMobile: true, render: (v) => <code className="text-xs text-muted" title={v.sha256}>{v.sha256.slice(0, 12)}…</code> },
-          { key: 'dl', label: '', align: 'right', render: (v) => <Button size="sm" variant="secondary" loading={busy === `v${v.id}`} onClick={() => download(`v${v.id}`, `/contracts/versions/${v.id}/download`, v.filename)}>⇩ Download</Button> },
+          { key: 'dl', label: '', align: 'right', render: (v) => <Button safe size="sm" variant="secondary" loading={busy === `v${v.id}`} onClick={() => download(`v${v.id}`, `/contracts/versions/${v.id}/download`, v.filename)}>⇩ Download</Button> },
         ]} />
         <p className="mt-3 text-xs text-muted">Files are stored encrypted and never overwritten; each download is checksum-verified and written to the audit log. Virus scanning is not installed in this build.</p>
       </Section>

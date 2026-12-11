@@ -14,7 +14,7 @@ export default function Companies() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <PageHeader title="Companies" subtitle="Prospects and clients visited by the marketing team." actions={<><Button onClick={() => setAdding(true)}>+ Add company</Button><Button variant="secondary" onClick={() => api.download(`/companies?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <PageHeader title="Companies" subtitle="Prospects and clients visited by the marketing team." actions={<><Button onClick={() => setAdding(true)}>+ Add company</Button><Button safe variant="secondary" onClick={() => api.download(`/companies?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
       <Tabs value={q.scope} onChange={(scope) => setQ({ ...q, scope, page: 1 })} tabs={[['mine', 'My companies'], ['all', 'All companies']]} />
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3">
         <Input label="Search" placeholder="Name, city, phone, contact" className="sm:col-span-2" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
@@ -48,7 +48,7 @@ export function CompanyForm({ company, onClose, onSaved }) {
     try { onSaved(company ? await api.put(`/companies/${company.id}`, body) : await api.post('/companies', body)); } catch (e) { setErr(e); setFields(e.fields || {}); }
   };
   return (
-    <Modal open onClose={onClose} title={company ? 'Edit company' : 'Add company'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={company ? 'Edit company' : 'Add company'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Company name" required className="sm:col-span-2" value={v.name} onChange={set('name')} error={fields.name} />
         <Select label="Industry" placeholder="Choose…" options={meta.data?.industries || []} value={v.industry} onChange={set('industry')} />

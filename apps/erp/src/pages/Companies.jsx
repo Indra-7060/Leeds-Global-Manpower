@@ -14,7 +14,7 @@ export default function Companies() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <PageHeader title="Companies" subtitle="Step 3 · Recruitment clients. Add the company first, then its orders." actions={<><Button onClick={() => setAdding(true)}>+ Add company</Button><Button variant="secondary" onClick={() => api.download(`/companies?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <PageHeader title="Companies" subtitle="Step 3 · Recruitment clients. Add the company first, then its orders." actions={<><Button onClick={() => setAdding(true)}>+ Add company</Button><Button safe variant="secondary" onClick={() => api.download(`/companies?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
       <Card className="mb-4"><CardBody className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <Input label="Search" className="flex-1" placeholder="Name or city" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
         <Checkbox label="Include marketing prospects" checked={q.all === '1'} onChange={(e) => setQ({ ...q, all: e.target.checked ? '1' : '', page: 1 })} />
@@ -42,7 +42,7 @@ export function CompanyForm({ company, onClose, onSaved }) {
   const save = async () => { try { onSaved(company ? await api.put(`/companies/${company.id}`, clean(v)) : await api.post('/companies', clean(v))); } catch (e) { setErr(e); } };
   const f = err?.fields || {};
   return (
-    <Modal open onClose={onClose} title={company ? 'Edit company' : 'Add company'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={company ? 'Edit company' : 'Add company'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Company name" required className="sm:col-span-2" value={v.name} onChange={set('name')} error={f.name} />
         <Input label="Sector / industry" value={v.industry} onChange={set('industry')} />
