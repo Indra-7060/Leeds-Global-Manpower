@@ -3,5 +3,11 @@
     "deploymentEnabled": {
       "development": false
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/daily",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }

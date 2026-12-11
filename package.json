@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "node scripts/sync-offline.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/sync-offline.mjs",
+    "prebuild": "node scripts/sync-offline.mjs && node scripts/build-websites.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

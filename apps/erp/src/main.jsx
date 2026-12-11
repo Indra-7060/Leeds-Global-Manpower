@@ -80,7 +80,7 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ToastProvider>
       <AuthProvider api={api}>
-        <BrowserRouter>
+        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || undefined}>
           <Routes>
             <Route path="/login" element={<LoginPage accent="Recruitment ERP" title="From client requirement to deployed worker." subtitle="Marketing leads become orders, CVs become candidates, and every candidate moves through the nine-step process: Interview, Offer Letter, Medical, QVC, Visa, Residence Permit, Ticket, Arrival, Deployed." />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />

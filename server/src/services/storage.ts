@@ -9,9 +9,9 @@ import { env } from '../env';
 // UPLOAD_DRIVER=disk  → local disk under UPLOAD_DIR (outside the web root, never served statically).
 // UPLOAD_DRIVER=blob  → PRIVATE Vercel Blob storage (Vercel has no persistent disk). Files are only ever read by this API,
 //                       after the permission checks in routes/common.ts; blob URLs are never given to browsers.
-const root = () => path.resolve(process.cwd(), env.UPLOAD_DIR);
+const root = () => path.resolve(/*turbopackIgnore: true*/ process.cwd(), env.UPLOAD_DIR); // disk driver only (never used on Vercel)
 function safePath(key: string) {
-  const r = root(); const p = path.resolve(r, key);
+  const r = root(); const p = path.resolve(/*turbopackIgnore: true*/ r, key);
   if (!p.startsWith(r + path.sep)) throw new Error('Invalid storage key');
   return p;
 }

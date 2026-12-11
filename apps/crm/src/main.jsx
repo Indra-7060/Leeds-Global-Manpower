@@ -33,7 +33,7 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ToastProvider>
       <AuthProvider api={api}>
-        <BrowserRouter>
+        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || undefined}>
           <Routes>
             <Route path="/login" element={<LoginPage accent="Marketing CRM" title="Field marketing, visits and follow-ups in one place." subtitle="Office attendance, company visits with check-in/out, visiting cards, follow-up reminders and leads that go straight to the recruitment team." />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
