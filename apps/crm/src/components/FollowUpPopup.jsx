@@ -52,7 +52,7 @@ export function FollowUpPopup() {
           {f.visit?.outcome && <div className="mt-1"><span className="text-muted">Last result:</span> {f.visit.outcome}</div>}
         </div>
         {done !== null ? (
-          <Textarea label="What happened? (required)" rows={3} value={done} onChange={(e) => setDone(e.target.value)} placeholder="e.g. Called Mr Ahmed – he will send the requirement next week" />
+          <Textarea autoFocus label="What happened? (required)" rows={3} value={done} onChange={(e) => setDone(e.target.value)} placeholder="e.g. Called Mr Ahmed – he will send the requirement next week" />
         ) : (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <Select className="flex-1" label="Remind me later" placeholder="Choose when…" value={later} onChange={(e) => setLater(e.target.value)}

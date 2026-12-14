@@ -27,7 +27,7 @@ r.get('/dashboard', async (req, res) => {
   const fuBase: any = { workspace: req.ws, status: { in: ['PENDING', 'SNOOZED'] }, ...(admin ? {} : { assignedToId: req.user.id }) };
   const monthStart = dateOnly(localDate().slice(0, 8) + '01');
   const [execs, attendance, visitsToday, inProgress, overdue, dueToday, leadsByStatus, monthVisits, monthLeads, recent] = await Promise.all([
-    admin ? prisma.user.findMany({ where: { role: 'mkt_exec' }, select: { id: true, name: true, executiveNo: true, active: true, placeholder: true }, orderBy: { executiveNo: 'asc' } }) : Promise.resolve([]),
+    admin ? prisma.user.findMany({ where: { role: 'mkt_exec', OR: [{ active: true }, { placeholder: true }] }, select: { id: true, name: true, executiveNo: true, active: true, placeholder: true }, orderBy: { executiveNo: 'asc' } }) : Promise.resolve([]),
     prisma.attendance.findMany({ where: { workspace: req.ws, workDate: t, ...mine } }),
     prisma.visit.findMany({ where: { workspace: req.ws, date: t, userId: admin ? { not: null } : req.user.id }, select: { id: true, userId: true, status: true, outcome: true, client: { select: { name: true } }, checkInAt: true } }),
     prisma.visit.findMany({ where: { workspace: req.ws, status: 'IN_PROGRESS', ...mine }, select: { id: true, userId: true, checkInAt: true, client: { select: { name: true } }, user: { select: { name: true } } } }),
