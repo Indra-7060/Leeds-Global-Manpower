@@ -18,7 +18,7 @@ export default function Visits() {
       <PageHeader title="Company visits" subtitle={admin ? 'All executives' : 'Your visits'} actions={<>
         <Button onClick={() => nav('/visits/check-in')}>+ New visit (check in now)</Button>
         <Button variant="secondary" onClick={() => nav('/visits/record')}>+ Add a visit already done</Button>
-        <Button safe variant="secondary" onClick={() => api.download(`/visits?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
+        
       </>} />
       <Card className="mb-4 border-primary/20 bg-primary-xl/40"><CardBody className="text-sm text-ink-2">
         <b className="text-ink">How to add a visit:</b> press <b>New visit</b> when you arrive at the company: choose or type the company and the person you are meeting, and add their visiting card.

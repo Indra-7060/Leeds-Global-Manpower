@@ -13,7 +13,7 @@ export default function Orders() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <PageHeader title="Orders" subtitle="Step 3 · Manpower orders. Every order belongs to a company." actions={<><Button onClick={() => setAdding(true)}>+ New order</Button><Button safe variant="secondary" onClick={() => api.download(`/orders?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <PageHeader title="Orders" subtitle="Step 3 · Manpower orders. Every order belongs to a company." actions={<><Button onClick={() => setAdding(true)}>+ New order</Button></>} />
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3">
         <Input label="Search" className="sm:col-span-2" placeholder="Order, trade or company" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
         <Select label="Status" placeholder="Any" options={meta.data?.statuses || []} value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value, page: 1 })} />

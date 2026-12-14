@@ -26,7 +26,7 @@ export default function Monthly() {
   return (
     <>
       <PageHeader title="Monthly cost tracker" subtitle="12 months of agency payments, other costs, money received and revenue earned (by each order's revenue trigger)."
-        actions={<><Button variant="secondary" onClick={() => setYear(year - 1)}>← {year - 1}</Button><Button variant="secondary" onClick={() => setYear(year + 1)}>{year + 1} →</Button><Button safe variant="secondary" onClick={() => api.download(`/finance/monthly?year=${year}&format=csv`).catch(toast.error)}>Export CSV</Button><Button variant="ghost" onClick={() => window.print()}>Print</Button></>} />
+        actions={<><Button variant="secondary" onClick={() => setYear(year - 1)}>← {year - 1}</Button><Button variant="secondary" onClick={() => setYear(year + 1)}>{year + 1} →</Button><Button variant="ghost" onClick={() => window.print()}>Print</Button></>} />
       <ErrorBox error={d.error} />
       {!d.data ? <Loading /> : (
         <Card className="print-full"><CardBody className="overflow-x-auto">

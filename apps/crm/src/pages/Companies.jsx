@@ -14,7 +14,7 @@ export default function Companies() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <PageHeader title="Companies" subtitle="Prospects and clients visited by the marketing team." actions={<><Button onClick={() => setAdding(true)}>+ Add company</Button><Button safe variant="secondary" onClick={() => api.download(`/companies?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <PageHeader title="Companies" subtitle="Prospects and clients visited by the marketing team." actions={<><Button onClick={() => setAdding(true)}>+ Add company</Button></>} />
       <Tabs value={q.scope} onChange={(scope) => setQ({ ...q, scope, page: 1 })} tabs={[['mine', 'My companies'], ['all', 'All companies']]} />
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3">
         <Input label="Search" placeholder="Name, city, phone, contact" className="sm:col-span-2" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />

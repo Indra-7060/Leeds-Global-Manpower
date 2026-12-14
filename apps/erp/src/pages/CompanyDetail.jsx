@@ -51,7 +51,7 @@ export default function CompanyDetail() {
         ]} />
       </Section>
       <DemandLetterSection company={{ id: x.id, label: x.name }} canAdd={!x.archivedAt} />
-      <Section title="Visa quotas (block visas)" className="mt-4" actions={<><Button size="sm" onClick={() => setQuota({})}>+ Add quota</Button><Button safe size="sm" variant="secondary" onClick={() => api.download('/companies/visa-quotas/export').catch(toast.error)}>Export all CSV</Button></>}>
+      <Section title="Visa quotas (block visas)" className="mt-4" actions={<><Button size="sm" onClick={() => setQuota({})}>+ Add quota</Button></>}>
         <DataTable rows={x.visaQuotas} onRowClick={setQuota} empty="No visa quotas recorded" columns={[
           { key: 'visaNo', label: 'Visa no.', render: (v) => v.visaNo || '—' }, { key: 'nationality', label: 'Nationality' }, { key: 'trade', label: 'Trade' },
           { key: 'q', label: 'Used / total', render: (v) => `${v.used} / ${v.quantity}` }, { key: 'expiryDate', label: 'Expires', render: (v) => fmtDate(v.expiryDate) },

@@ -14,7 +14,7 @@ export default function Interviews() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <PageHeader title="Interviews" subtitle="Step 5 · Online interviews (Zoom, Teams, WhatsApp…) and direct interviews in the source country." actions={<><Button onClick={() => setAdding(true)}>+ Schedule interview</Button><Button safe variant="secondary" onClick={() => api.download(`/interviews?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <PageHeader title="Interviews" subtitle="Step 5 · Online interviews (Zoom, Teams, WhatsApp…) and direct interviews in the source country." actions={<><Button onClick={() => setAdding(true)}>+ Schedule interview</Button></>} />
       <Tabs value={q.type} onChange={(type) => setQ({ ...q, type, page: 1 })} tabs={[['', 'All'], ['ONLINE', 'Online'], ['DIRECT', 'Direct']]} />
       <Card className="mb-4"><CardBody className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Input label="Search" className="col-span-2" placeholder="Company, order, trade, interviewer or candidate" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />

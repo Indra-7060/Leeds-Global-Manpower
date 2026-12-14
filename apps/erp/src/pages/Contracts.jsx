@@ -28,7 +28,7 @@ function ContractLibrary({ manage }) {
   return (
     <>
       <PageHeader title="Contract Library" subtitle="Company folders for Blue-Collar and Corporate · individual sponsor folders for Domestic · every version kept"
-        actions={<>{manage && <Button onClick={() => setAdding(true)}>+ New contract</Button>}<Button safe variant="secondary" loading={busy === 'csv'} onClick={() => download('csv', `/contracts?${qs}&format=csv`, 'contracts.csv')}>Export CSV</Button></>} />
+        actions={<>{manage && <Button onClick={() => setAdding(true)}>+ New contract</Button>}</>} />
       <Tabs value={q.division} onChange={(division) => pick({ division })} tabs={DIVISION_TABS.map(([k, l]) => [k, l, d?.tabs?.[k]?.[arch ? 'archived' : 'active']])} />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Contracts" value={m ? m.active : '…'} hint={m ? `${m.files} file(s) stored${m.archived ? ` · ${m.archived} archived` : ''}` : ''} onClick={() => pick({ band: '', archived: '' })} />

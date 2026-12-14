@@ -5,7 +5,6 @@ import { loadState } from '@/lib/repo/state';
 import { C, can, roleLabel } from '@/lib/config';
 import { diffDays, sum, todayISO } from '@/lib/util';
 import { Heading, Notice, Panel, Table } from '@/components/ui';
-import DownloadButton from '@/components/DownloadButton';
 import DangerZone from './danger-zone';
 import PasswordForm from './password-form';
 import UsersAdmin from './users-admin';
@@ -50,10 +49,6 @@ export default async function SettingsPage() {
         <p>You are working in the <span className={`mode-pill ${ws === 'demo' ? 'mode-demo' : 'mode-live'}`} style={{ cursor: 'default' }}>{ws.toUpperCase()}</span> workspace.</p>
         <p className="muted">{ws === 'demo' ? 'The DEMO workspace holds fictional sample data. It is stored separately from the LIVE workspace (every record carries its workspace), and exports are labelled DEMO.' : 'The LIVE workspace holds the real business records and is completely separate from the DEMO data. Exports are labelled LIVE.'} {can(user.role, 'workspace.switch') ? 'Switch with the DEMO/LIVE button at the top of the page.' : 'Only the Managing Director or Admin Manager can switch workspace.'}</p>
         <Table head={['Data set', 'Records']} rows={counts} />
-      </Panel>
-      <Panel title="Backup & Export">
-        <p className="muted">A JSON export is a readable copy of this workspace’s records. It is <b>not</b> a database backup. For real backups use phpMyAdmin → <i>leeds_global_manpower</i> → Export, or run <span className="mono">C:\xampp\mysql\bin\mysqldump.exe -u root leeds_global_manpower &gt; backup.sql</span> regularly and keep copies off this computer.</p>
-        {can(user.role, 'data.backup') ? <DownloadButton url="/api/backup" label="Download workspace export (JSON)" /> : <p className="muted">Only the Managing Director or Admin Manager can export workspace data.</p>}
       </Panel>
       <Panel title="Data Tools"><DangerZone ws={ws} canReset={can(user.role, 'data.reset')} /></Panel>
       <Panel title={can(user.role, 'users.manage') ? 'Roles & Access (level-wise authorization)' : 'My access'}>

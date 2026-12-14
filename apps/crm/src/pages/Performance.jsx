@@ -16,7 +16,7 @@ export default function Performance() {
   return (
     <>
       <PageHeader title="Performance report" subtitle={can('crm.admin') ? 'Attendance, visits, follow-ups and leads per executive' : 'Your activity'} actions={<>
-        <Button variant="secondary" onClick={() => api.download(`/insights/performance?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
+        
         <Button variant="secondary" onClick={() => window.print()}>Print</Button>
       </>} />
       <Card className="no-print mb-4"><CardBody className="flex flex-col gap-3 sm:flex-row sm:items-end">

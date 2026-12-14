@@ -14,7 +14,7 @@ export default function Candidates() {
   const steps = meta.data?.steps || [];
   return (
     <>
-      <PageHeader title="Candidates" subtitle="Step 7 · Every candidate belongs to an order and moves through the nine-step process." actions={<><Button onClick={() => setAdding(true)}>+ Add candidate</Button><Button safe variant="secondary" onClick={() => api.download(`/candidates?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <PageHeader title="Candidates" subtitle="Step 7 · Every candidate belongs to an order and moves through the nine-step process." actions={<><Button onClick={() => setAdding(true)}>+ Add candidate</Button></>} />
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3">
         <Input label="Search" placeholder="Name, code or passport" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
         <Select label="Stage" placeholder="Any" options={meta.data?.stages || []} value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value, page: 1 })} />

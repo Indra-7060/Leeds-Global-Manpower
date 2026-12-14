@@ -2,7 +2,6 @@ import { requireUser } from '@/lib/auth/dal';
 import { prisma } from '@/lib/db';
 import { can } from '@/lib/config';
 import { Heading, Notice, Panel, Table } from '@/components/ui';
-import DownloadButton from '@/components/DownloadButton';
 import ImportWizard from './import-wizard';
 
 const LABEL: Record<string, string> = { candidates: 'Candidates / Visa Status', orders: 'Manpower Orders', finance: 'Private Finance' };
@@ -18,13 +17,6 @@ export default async function ImportCenterPage() {
       <ImportWizard canFinance={canFinance} />
       <Panel title="Import History">
         <Table head={['File', 'Module', 'Added', 'Duplicates', 'Rejected', 'Date']} rows={history.map(h => [h.file, LABEL[h.target] ?? h.target, h.added, h.duplicates, h.invalid, h.at.toISOString().slice(0, 16).replace('T', ' ')])} empty="No imports yet in this workspace." />
-      </Panel>
-      <Panel title="Export workspace data">
-        <div className="row">
-          <DownloadButton url={`/api/export?report=${encodeURIComponent('Candidate List')}`} label="Export Candidates CSV" />
-          <DownloadButton url={`/api/export?report=${encodeURIComponent('All Orders')}`} label="Export Orders CSV" />
-          {can(user.role, 'finance.export') && <DownloadButton url={`/api/export?report=${encodeURIComponent('Private Finance')}`} label="Export Finance CSV" />}
-        </div>
       </Panel>
     </>
   );

@@ -13,7 +13,7 @@ export default function Leads() {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <PageHeader title="Leads → Recruitment" subtitle="Manpower requirements passed to the recruitment team. Each lead is converted into orders once." actions={<><Button onClick={() => setAdding(true)}>+ New lead</Button><Button variant="secondary" onClick={() => api.download(`/leads?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+      <PageHeader title="Leads → Recruitment" subtitle="Manpower requirements passed to the recruitment team. Each lead is converted into orders once." actions={<><Button onClick={() => setAdding(true)}>+ New lead</Button></>} />
       <Tabs value={q.status} onChange={(status) => setQ({ ...q, status, page: 1 })} tabs={[['', 'All'], ['NOT_SENT', 'Not sent'], ['PENDING', 'With recruitment'], ['TRANSFERRED', 'Converted'], ['RETURNED', 'Returned'], ['FAILED', 'Failed']]} />
       <Card className="mb-4"><CardBody><Input label="Search" placeholder="Lead number, company or trade" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} /></CardBody></Card>
       <ErrorBox error={rows.error} />

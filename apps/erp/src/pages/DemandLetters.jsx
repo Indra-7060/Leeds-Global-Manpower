@@ -5,7 +5,7 @@ import { api } from '../api';
 import { Lookup, searchCompanies } from '../components/common';
 import { DemandLetterForm, DemandStatusBadge, SignedBadge, useDemandMeta } from '../components/DemandLetterForm';
 
-/** Demand letter register (Next.js /demands): search, filters, sorting, paging, CSV export, add. */
+/** Demand letter register (Next.js /demands): search, filters, sorting, paging, add. */
 export default function DemandLetters() {
   const nav = useNavigate(); const toast = useToast(); const meta = useDemandMeta();
   const [params] = useSearchParams();
@@ -24,7 +24,7 @@ export default function DemandLetters() {
   return (
     <>
       <PageHeader title="Demand letters" subtitle="Step 1 · Client demand, trade-wise quantities, signed letters and approvals in one place."
-        actions={<><Button onClick={() => setAdding(true)}>+ Demand letter</Button><Button safe variant="secondary" onClick={() => api.download(`/demand-letters?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+        actions={<><Button onClick={() => setAdding(true)}>+ Demand letter</Button></>} />
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Input label="Search" className="lg:col-span-2" placeholder="Reference, client, trade, country or order" value={q.q} onChange={setF('q')} />
         <Lookup key={client && !client.label ? 'pending' : 'ready'} label="Client" className="lg:col-span-2" placeholder="Any client" value={client} onChange={(c) => { setClient(c); setQ({ ...q, page: 1 }); }} search={searchCompanies} />

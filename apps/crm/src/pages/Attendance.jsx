@@ -43,7 +43,7 @@ export default function Attendance() {
   const changed = (msg) => { setEdit(null); setAdding(false); setRemoving(null); rows.reload(); toast(msg); };
   return (
     <>
-      <PageHeader title="Office attendance" subtitle="Start and end of the working day. Company visits are tracked separately." actions={<>{admin && <Button onClick={() => setAdding(true)}>+ Add attendance</Button>}<Button variant="secondary" onClick={() => api.download(`/attendance?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>{admin && <Button variant="ghost" onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Hide' : 'Change'} history</Button>}</>} />
+      <PageHeader title="Office attendance" subtitle="Start and end of the working day. Company visits are tracked separately." actions={<>{admin && <Button onClick={() => setAdding(true)}>+ Add attendance</Button>}{admin && <Button variant="ghost" onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Hide' : 'Change'} history</Button>}</>} />
       <div className="mb-5 max-w-md"><OfficeCard /></div>
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-4">
         <Input label="From" type="date" value={q.from} onChange={(e) => setQ({ ...q, from: e.target.value })} />

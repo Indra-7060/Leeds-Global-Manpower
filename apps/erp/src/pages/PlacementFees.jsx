@@ -22,8 +22,7 @@ function FeesList() {
   const t = rows.data?.totals;
   return (
     <>
-      <PageHeader title="Placement fees" subtitle="Half or one month of basic salary (or a custom fee), due 1 or 3 months after confirmed joining. Management only."
-        actions={<Button safe variant="secondary" onClick={() => api.download(`/corporate/fees?${qs}&format=csv`, 'placement-fees.csv').catch(toast.error)}>Export CSV</Button>} />
+      <PageHeader title="Placement fees" subtitle="Half or one month of basic salary (or a custom fee), due 1 or 3 months after confirmed joining. Management only." />
       {t && <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Accrued" value={fmtMoney(t.accrued)} hint="Joined — fee earned" />
         <Stat label="Invoiced" value={fmtMoney(t.invoiced)} hint="Invoice date entered" tone="blue" />

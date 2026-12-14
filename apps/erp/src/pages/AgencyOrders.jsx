@@ -22,7 +22,7 @@ export default function AgencyOrders() {
   return (
     <>
       <PageHeader title="Agency orders & payments" subtitle="Step 6 · Quantity × fee per head + other charges. Payments go into the finance ledger; wrong payments are cancelled, never deleted."
-        actions={<><Button onClick={() => keep({ new: '' })}>+ Agency order</Button><Button safe variant="secondary" onClick={() => api.download(`/finance/agency-orders?${qs ? qs + '&' : ''}format=csv`).catch(toast.error)}>Export CSV</Button></>} />
+        actions={<><Button onClick={() => keep({ new: '' })}>+ Agency order</Button></>} />
       <div className="mb-4 grid grid-cols-3 gap-3 text-center">
         {[['Total', totals.total], ['Paid', totals.paid], ['Balance due', totals.balance]].map(([l, v]) => <div key={l} className="rounded-2xl border border-line bg-surface p-3"><div className="text-xs font-semibold uppercase text-muted">{l}</div><div className="text-lg font-bold">{money(v)}</div></div>)}
       </div>

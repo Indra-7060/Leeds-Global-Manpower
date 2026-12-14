@@ -16,7 +16,7 @@ export default function Reports() {
   const tab = tabs.some(([k]) => k === sp.get('tab')) ? sp.get('tab') : 'pipeline';
   return (
     <>
-      <PageHeader title="Reports" subtitle="Candidate pipeline, what is owed to overseas agencies, and revenue against cost. Every report can be exported to CSV." />
+      <PageHeader title="Reports" subtitle="Candidate pipeline, what is owed to overseas agencies, and revenue against cost." />
       <Tabs value={tab} onChange={(t) => setSp({ tab: t })} tabs={tabs} />
       {tab === 'pipeline' && <Pipeline />}
       {tab === 'agencies' && fin && <AgencyBalances />}
@@ -25,10 +25,6 @@ export default function Reports() {
   );
 }
 
-function CsvButton({ path }) {
-  const toast = useToast();
-  return <Button safe size="sm" variant="secondary" onClick={() => api.download(`${path}${path.includes('?') ? '&' : '?'}format=csv`).catch(toast.error)}>Export CSV</Button>;
-}
 
 function Pipeline() {
   const d = useLoad(() => api.get('/reports/pipeline'), []);
@@ -44,7 +40,7 @@ function Pipeline() {
         <Stat label="Active" value={num(r.active)} tone="green" />
         {r.byGroup.slice(-3).map((g) => <Stat key={g.group} label={g.group} value={num(g.count)} tone={g.group === 'Rejected' ? 'red' : 'blue'} />)}
       </div>
-      <Section title="By stage" actions={<CsvButton path="/reports/pipeline" />}>
+      <Section title="By stage">
         <ul className="flex flex-col gap-1.5 text-sm">
           {r.byStage.map((s) => (
             <li key={s.stage} className="grid grid-cols-[10rem_1fr_3rem] items-center gap-3">
@@ -88,7 +84,6 @@ function AgencyBalances() {
       <Card><CardBody className="flex flex-wrap items-center gap-4">
         <Checkbox label="Only agencies with a balance due" checked={f.onlyDue === '1'} onChange={(e) => setF({ ...f, onlyDue: e.target.checked ? '1' : '' })} />
         <Checkbox label="Include archived agencies" checked={f.archived === '1'} onChange={(e) => setF({ ...f, archived: e.target.checked ? '1' : '' })} />
-        <div className="ml-auto"><CsvButton path={path} /></div>
       </CardBody></Card>
       <ErrorBox error={d.error} />
       {!d.data ? <Loading /> : (
@@ -127,7 +122,6 @@ function RevenueCost() {
       <Card><CardBody className="flex flex-wrap items-end gap-3">
         <Input label="Year" type="number" min="2000" max="2100" className="w-32" value={year} onChange={(e) => setYear(Number(e.target.value) || year)} />
         <p className="flex-1 text-sm text-muted">Revenue is earned when a candidate reaches the order’s trigger (Selected, Arrived or Deployed) at the order’s rate per head. Cost is agency payments, QVC / visa and other expenses recorded in the year.</p>
-        <CsvButton path={path} />
       </CardBody></Card>
       <ErrorBox error={d.error} />
       {!d.data ? <Loading /> : (

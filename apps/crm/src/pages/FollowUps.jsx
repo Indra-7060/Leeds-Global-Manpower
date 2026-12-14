@@ -22,7 +22,7 @@ export default function FollowUps() {
     <>
       <PageHeader title="Follow-ups" subtitle="Reminders are stored on the server and raised in the app when due." actions={<>
         <Button onClick={() => setAdding(true)}>+ New follow-up</Button>
-        <Button safe variant="secondary" onClick={() => api.download(`/follow-ups?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button>
+        
       </>} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <Tabs value={bucket} onChange={(b) => setSp({ bucket: b })} tabs={[['overdue', 'Overdue', c.overdue], ['today', 'Today', c.today], ['upcoming', 'Upcoming', c.upcoming], ['done', 'Completed']]} />
