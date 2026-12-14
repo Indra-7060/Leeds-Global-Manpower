@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Badge, Button, Card, CardBody, Checkbox, ErrorBox, Input, Loading, Modal, PageHeader, Pager, Select, Textarea, fmtDate, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { Section, StageBadge } from '../components/common';
@@ -7,7 +7,7 @@ import { Section, StageBadge } from '../components/common';
 /** CVs sent to the client in batches, and the client's decision per CV. */
 export default function Submissions() {
   const [sp] = useSearchParams(); const orderId = sp.get('orderId') || ''; const toast = useToast();
-  const [q, setQ] = useState({ q: '', status: '', sort: '', page: 1 });
+  const [q, setQ] = useState({ q: '', status: '', sort: '', page: 1 }); const [picking, setPicking] = useState(false);
   const qs = new URLSearchParams(Object.entries({ ...q, orderId }).filter(([, v]) => v)).toString();
   const rows = useLoad(() => api.get(`/cv/submissions?${qs}`), [qs]);
   const list = rows.data?.items;
@@ -15,7 +15,8 @@ export default function Submissions() {
   const decide = async (s, it, decision) => { try { await api.put(`/cv/submissions/${s.id}/items/${it.id}`, { decision }); rows.reload(); } catch (e) { toast.error(e); } };
   return (
     <>
-      <PageHeader title="CV submissions" subtitle="CVs sent to clients. Record shortlisted / rejected per candidate. Submit new CVs from an order page." />
+      <PageHeader title="CV submissions" subtitle="CVs sent to client companies. Record the company's answer per candidate (shortlisted / rejected), then schedule the interview – online or on location." actions={<Button onClick={() => setPicking(true)}>+ Send CVs to a company</Button>} />
+      {picking && <PickOrder onClose={() => setPicking(false)} />}
       {orderId && <p className="mb-3 text-sm">Showing one order · <Link className="font-semibold text-primary" to="/submissions">show all</Link></p>}
       <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-4">
         <Input label="Search" className="sm:col-span-2" placeholder="Submission, order, trade, company or candidate" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
@@ -55,6 +56,22 @@ export function SubmitCvs({ order, onClose, onSaved }) {
         <Textarea label="Notes" value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} />
         <ErrorBox error={err} />
       </div>
+    </Modal>
+  );
+}
+
+/** "Send CVs": choose the order (company + position), then choose the candidates on that order. */
+function PickOrder({ onClose }) {
+  const nav = useNavigate();
+  const orders = useLoad(() => api.get('/orders?pageSize=200&sort=-date'), []);
+  const [id, setId] = useState('');
+  const open = (orders.data?.items || []).filter((o) => !['Closed', 'Cancelled'].includes(o.status));
+  return (
+    <Modal open onClose={onClose} title="Send CVs to a company" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!id} onClick={() => nav(`/orders/${id}?do=submit`)}>Next: choose candidates →</Button></>}>
+      <p className="mb-3 text-sm text-muted">CVs are always sent for an order, so the company's answer and the interview stay linked to the right position.</p>
+      <ErrorBox error={orders.error} />
+      <Select label="Order" required placeholder={orders.data ? 'Choose the company and position…' : 'Loading…'} value={id} onChange={(e) => setId(e.target.value)}
+        options={open.map((o) => [o.id, `${o.code} · ${o.client?.name || ''} · ${o.qty} × ${o.trade}`])} />
     </Modal>
   );
 }

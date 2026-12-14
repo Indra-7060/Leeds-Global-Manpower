@@ -74,7 +74,7 @@ r.get('/:id', async (req, res) => {
     candidates: { orderBy: { createdAt: 'desc' }, select: { id: true, code: true, name: true, status: true, passport: true, country: true, process: { select: { currentStep: true } } } },
     visaQuotas: true, submissions: { orderBy: { submittedAt: 'desc' }, include: { _count: { select: { items: true } } } }, interviewsV2: { orderBy: { date: 'desc' } },
     documents: { where: { isCurrent: true }, include: { file: { select: { id: true, originalName: true, mime: true, size: true } } } },
-    ...(hasFinance(req.user) ? { agencyOrders: { include: { agency: { select: { name: true } } } } } : {}),
+    ...(hasFinance(req.user) ? { agencyOrders: { include: { agency: { select: { name: true } }, payments: { select: { amount: true, status: true } } } } } : {}),
   } });
   if (!o) throw notFound('Order not found');
   const fin = hasFinance(req.user);
@@ -85,7 +85,9 @@ r.get('/:id', async (req, res) => {
     revenueEarned: fin ? o.candidates.reduce((s, c) => s + earned(c, o as any), 0) : undefined,
   };
   if (!fin) o.interviewsV2.forEach((i) => stripInterviewMoney(i, fin));
-  res.json({ ...hideMoney(o, fin), summary });
+  // agency orders: billed, paid (cancelled payments excluded) and balance, without the payment rows
+  const ao = (o as any).agencyOrders?.map(({ payments, ...a }: any) => { const total = a.quantity * Number(a.feePerHead ?? 0) + Number(a.otherCharges ?? 0); const paid = payments.filter((p: any) => p.status !== 'CANCELLED').reduce((t: number, p: any) => t + Number(p.amount), 0); return { ...a, total, paid, balance: Math.round((total - paid) * 100) / 100 }; });
+  res.json({ ...hideMoney(o, fin), ...(ao ? { agencyOrders: ao } : {}), summary });
 });
 r.put('/:id', async (req, res) => {
   const o = await prisma.order.findFirst({ where: { id: intId(req.params.id), workspace: req.ws } });

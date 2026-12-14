@@ -28,7 +28,7 @@ export function AppShell({ nav, appName, accent }) {
     <nav className="flex flex-col gap-0.5">
       {items.map((n) => n.section ? <div key={n.section} className="mt-4 px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40">{n.section}</div> : (
         <NavLink key={n.to} to={n.to} end={n.to === '/'} onClick={onClick} className={({ isActive }) => cx('flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition', isActive ? 'bg-white text-primary-d shadow-sm' : 'text-white/80 hover:bg-white/10 hover:text-white')}>
-          <span className="w-5 text-center text-base" aria-hidden>{n.icon}</span>{n.label}
+          <span className="w-5 shrink-0 text-center text-base" aria-hidden>{n.icon}</span><span className="min-w-0 leading-snug">{n.label}</span>
         </NavLink>
       ))}
     </nav>
@@ -37,7 +37,7 @@ export function AppShell({ nav, appName, accent }) {
     <div className="min-h-screen lg:pl-72">
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-72 flex-col bg-primary-d px-4 py-5 lg:flex">
         <Brand appName={appName} accent={accent} />
-        <div className="mt-6 flex-1 overflow-y-auto pr-1"><Links /></div>
+        <div className="menu-scroll mt-6 flex-1 overflow-y-auto pr-1 pb-4"><Links /></div>
         <UserBox user={user} logout={logout} />
       </aside>
       {open && (

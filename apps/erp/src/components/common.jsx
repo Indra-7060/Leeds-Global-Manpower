@@ -45,7 +45,7 @@ export function CountrySelect(props) {
   const m = useOrderMeta();
   return <Select placeholder="Choose…" options={m.data?.countries || []} {...props} />;
 }
-export const money = (n, cur = 'QAR') => (n === undefined || n === null ? '—' : `${cur} ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
+export const money = (n, cur = 'QAR') => (n === undefined || n === null ? '—' : `${cur}\u00a0${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
 export const Section = ({ title, actions, children, className }) => (
   <section className={cx('rounded-[var(--radius-card)] border border-line bg-surface p-4 sm:p-5', className)}>
     {(title || actions) && <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{title}</h2>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>}
@@ -57,3 +57,7 @@ export const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) 
 const ACRONYM = { CV: 'CV', QVC: 'QVC', PCC: 'PCC' };
 /** PASSPORT → Passport, OFFER_LETTER → Offer letter, CV → CV */
 export const docLabel = (k) => ACRONYM[k] || k.toLowerCase().replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase());
+
+/** Names of the nine tracker steps (the API sends keys such as OFFER or RP). */
+export const STEP_LABEL = { INTERVIEW: 'Interview', OFFER: 'Offer Letter', MEDICAL: 'Medical', QVC: 'QVC', VISA: 'Visa', RP: 'Residence Permit', TICKET: 'Ticket', ARRIVAL: 'Arrival', DEPLOYED: 'Deployed', COMPLETE: 'All steps done' };
+export const stepLabel = (k) => (k ? STEP_LABEL[k] || k : '—');

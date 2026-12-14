@@ -7,6 +7,8 @@ import { CandidateForm } from './Candidates';
 import { TravelPanel } from '../components/TravelPanel';
 
 const label = docLabel;
+/** The document that belongs to each step of the nine-step tracker (shown inside the step, with upload). */
+const STEP_DOCS = { INTERVIEW: ['CV'], OFFER: ['OFFER_LETTER', 'SIGNED_OFFER_LETTER'], MEDICAL: ['MEDICAL'], QVC: ['QVC'], VISA: ['VISA'], RP: ['RESIDENCE_PERMIT'], TICKET: ['TICKET'] };
 const iso = (d) => (d ? String(d).slice(0, 10) : '');
 
 export default function CandidateDetail() {
@@ -34,7 +36,7 @@ export default function CandidateDetail() {
           <ol className="relative ml-2 border-l border-line">{x.history.map((h) => <li key={h.id} className="mb-3 ml-4"><span className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full bg-primary" /><div className="text-sm font-semibold">{h.stage}</div>{h.detail && <div className="text-xs text-ink-2">{h.detail}</div>}<div className="text-xs text-muted">{fmtDateTime(h.at)}</div></li>)}</ol>
         </Section>
       </div>
-      <Tracker candidate={x} steps={meta.data.steps} statuses={meta.data.stepStatuses} onSaved={c.reload} />
+      <Tracker candidate={x} steps={meta.data.steps} statuses={meta.data.stepStatuses} onSaved={c.reload} onUpload={(category) => setUpload({ category })} />
       <TravelPanel candidateId={x.id} className="mt-4" reloadKey={`${x.updatedAt}|${x.process?.updatedAt}|${x.documents.length}`} onChanged={c.reload} onUploadTicket={() => setUpload({ category: 'TICKET' })} />
       <Section title="Documents" className="mt-4" actions={<Button size="sm" onClick={() => setUpload({})}>+ Upload document</Button>}>
         {x.missingDocs.length > 0 && <p className="mb-3 text-sm text-warn">Missing: {x.missingDocs.map(label).join(', ')}</p>}
@@ -51,8 +53,9 @@ export default function CandidateDetail() {
 }
 
 /** The V4 nine-step tracker. Saving moves the stage forward automatically – never backwards. */
-function Tracker({ candidate, steps, statuses, onSaved }) {
+function Tracker({ candidate, steps, statuses, onSaved, onUpload }) {
   const toast = useToast();
+  const docOf = (cat) => candidate.documents.find((d) => d.category === cat && d.isCurrent) || candidate.documents.find((d) => d.category === cat);
   const init = () => Object.fromEntries(steps.flatMap((s) => [[s.date, iso(candidate.process?.[s.date])], [s.status, candidate.process?.[s.status] || '']]));
   const [v, setV] = useState(init); const [busy, setBusy] = useState(false); const [err, setErr] = useState(null);
   useEffect(() => setV(init()), [candidate.process?.updatedAt]); // eslint-disable-line
@@ -79,6 +82,17 @@ function Tracker({ candidate, steps, statuses, onSaved }) {
               <Input aria-label={`${s.label} date`} type="date" disabled={closed} value={v[s.date]} onChange={(e) => setV({ ...v, [s.date]: e.target.value })} />
               <Select aria-label={`${s.label} status`} disabled={closed} options={statuses.map((k) => [k, k ? label(k) : '—'])} value={v[s.status]} onChange={(e) => setV({ ...v, [s.status]: e.target.value })} />
             </div>
+            {(STEP_DOCS[s.key] || []).map((cat) => {
+              const d = docOf(cat);
+              const needed = cat !== 'SIGNED_OFFER_LETTER';
+              return (
+                <div key={cat} className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs">
+                  <span className="min-w-0">{d ? <span className="font-semibold text-ok">✓ </span> : needed ? <span className="font-semibold text-warn">! </span> : <span className="text-muted">· </span>}
+                    {d ? <button type="button" className="truncate text-primary underline" onClick={() => api.openFile(d.file.id).catch(toast.error)}>{label(cat)}</button> : <span className={needed ? 'text-warn' : 'text-muted'}>{label(cat)} {needed ? 'missing' : '(optional)'}</span>}</span>
+                  {!closed && <button type="button" className="shrink-0 font-semibold text-primary" onClick={() => onUpload(cat)}>{d ? 'New version' : 'Upload'}</button>}
+                </div>
+              );
+            })}
           </li>
         ))}
       </ol>

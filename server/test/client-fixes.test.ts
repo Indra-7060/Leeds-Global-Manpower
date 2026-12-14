@@ -236,3 +236,27 @@ describe('Client review 2: visits record the person met; due follow-ups for the 
     expect(Number(d.body.orders.find((x: any) => x.id === o.body.id).salary)).toBe(1800);
   });
 });
+
+describe('Client review 3: recruitment dashboard and order page', () => {
+  it('the dashboard lists the waiting leads from marketing; the order page gives agency billed / paid / balance', async () => {
+    const ci = await exec1.post('/visits/check-in', { company: { name: `${T} Lead ${uid()}`, city: 'Doha' }, personMet: 'Mr Lead' });
+    const co = await exec1.post(`/visits/${ci.body.id}/check-out`, { outcome: 'Requirement Received', followUp: { type: 'WEEK_1' }, requirements: [{ trade: 'Mason', quantity: 20 }], createLead: true });
+    expect(co.status).toBe(200);
+    const lead = co.body.leads[0];
+    const sent = await exec1.post(`/leads/${lead.id}/send`, {});
+    expect([200, 201]).toContain(sent.status);
+    const d = await admin.get('/dashboard');
+    const item = d.body.leads.items.find((l: any) => l.id === lead.id);
+    expect(item).toMatchObject({ code: lead.code, transferStatus: 'PENDING' });
+    expect(item.requirements[0]).toMatchObject({ trade: 'Mason', quantity: 20 });
+    const ag = (await admin.post('/agencies', { name: `${T} Agency ${uid()}`, country: 'Nepal' })).body;
+    const ao = await admin.post('/finance/agency-orders', { agencyId: ag.id, orderId: order.id, quantity: 2, feePerHead: 500, currency: 'QAR', date: today });
+    expect(ao.status).toBe(201);
+    const pay = await admin.post(`/finance/agency-orders/${ao.body.id}/payments`, { amount: 300, date: today, account: 'Cash' });
+    expect([200, 201]).toContain(pay.status);
+    const o = await admin.get(`/orders/${order.id}`);
+    expect(o.body.agencyOrders.find((a: any) => a.id === ao.body.id)).toMatchObject({ total: 1000, paid: 300, balance: 700 });
+    expect(o.body.agencyOrders[0].payments).toBeUndefined();
+    expect((await team.get(`/orders/${order.id}`)).body.agencyOrders).toBeUndefined();
+  });
+});

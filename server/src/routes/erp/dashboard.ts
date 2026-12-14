@@ -24,7 +24,7 @@ export function recentWhere(ws: string, u: { role: string }) {
 const r = Router();
 r.get('/', async (req, res) => {
   const ws = req.ws;
-  const [waiting, failed, orders, byStatus, reviewCv, upcoming, expiring, recent] = await Promise.all([
+  const [waiting, failed, orders, byStatus, reviewCv, upcoming, expiring, recent, newLeads] = await Promise.all([
     prisma.lead.count({ where: { workspace: ws, transferStatus: 'PENDING' } }),
     prisma.lead.count({ where: { workspace: ws, transferStatus: 'FAILED' } }),
     prisma.order.findMany({ where: { workspace: ws, status: { not: 'Closed' } }, select: { id: true, code: true, qty: true, trade: true, status: true, client: { select: { name: true } }, _count: { select: { candidates: true } } }, orderBy: { createdAt: 'desc' } }),
@@ -33,6 +33,9 @@ r.get('/', async (req, res) => {
     prisma.interview.findMany({ where: { workspace: ws, date: { gte: today(), lte: dateOnly(addDaysStr(localDate(), 14))! }, status: { notIn: ['Cancelled', 'Completed'] } }, orderBy: { date: 'asc' }, take: 10, select: { id: true, date: true, type: true, method: true, city: true, platform: true, client: { select: { name: true } }, order: { select: { code: true } } } }),
     prisma.document.count({ where: { workspace: ws, isCurrent: true, candidateId: { not: null }, expiryDate: { not: null, lte: dateOnly(addDaysStr(localDate(), 30))! } } }),
     prisma.activityLog.findMany({ where: recentWhere(ws, req.user), orderBy: { at: 'desc' }, take: 60, select: { id: true, at: true, text: true, app: true, entity: true, user: { select: { name: true } } } }),
+    // requirements from marketing waiting to become orders (the client's "lead on the dashboard means we got the order")
+    prisma.lead.findMany({ where: { workspace: ws, transferStatus: { in: ['PENDING', 'FAILED'] } }, orderBy: { sentAt: 'desc' }, take: 8,
+      select: { id: true, code: true, sentAt: true, transferStatus: true, client: { select: { id: true, name: true } }, executive: { select: { name: true } }, requirements: { select: { trade: true, quantity: true } } } }),
   ]);
   // md / nitija / staff: also drop rows about modules the Managing Director closed for this role (same rule as the Next.js feeds)
   const matrix = req.matrix ?? null;
@@ -48,7 +51,7 @@ r.get('/', async (req, res) => {
     finance = { month: ym, outgoing: Number(rows.find((x) => x.direction === 'Outgoing')?._sum.amount ?? 0), incoming: Number(rows.find((x) => x.direction === 'Incoming')?._sum.amount ?? 0) };
   }
   res.json({
-    leads: { waiting, failed }, openOrders: orders.length, required: orders.reduce((s, o) => s + o.qty, 0), withCandidates: orders.reduce((s, o) => s + o._count.candidates, 0),
+    leads: { waiting, failed, items: newLeads }, openOrders: orders.length, required: orders.reduce((s, o) => s + o.qty, 0), withCandidates: orders.reduce((s, o) => s + o._count.candidates, 0),
     orders: orders.slice(0, 8), stages: stage, groups, cvToReview: reviewCv, upcomingInterviews: upcoming, expiringDocuments: expiring, finance, recent: recentRows,
   });
 });

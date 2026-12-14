@@ -30,6 +30,17 @@ export default function AgencyOrderDetail() {
             {p.status === 'CANCELLED' ? <Badge>cancelled</Badge> : can('erp.admin') && <Button size="sm" variant="ghost" onClick={() => setCancel(p)}>Cancel payment</Button>}
           </li>))}</ul>}
       </Section>
+      {x.payments.some((p) => p.status !== 'CANCELLED') && (
+        <Section title="Paid by month" className="mt-4">
+          <p className="mb-3 text-sm text-muted">What was paid to the agency for this order in each month (cancelled payments are left out). The monthly cost of all agencies is in the <Link className="font-semibold text-primary" to="/monthly">Monthly cost tracker</Link>.</p>
+          <table className="w-full max-w-md text-sm"><thead className="text-left text-xs uppercase tracking-wide text-muted"><tr><th className="py-1.5">Month</th><th className="py-1.5 text-right">Payments</th><th className="py-1.5 text-right">Amount</th><th className="py-1.5 text-right">Paid so far</th></tr></thead>
+            <tbody className="divide-y divide-line">{(() => {
+              const by = {}; for (const p of x.payments) if (p.status !== 'CANCELLED') { const k = String(p.date).slice(0, 7); (by[k] ??= { n: 0, amt: 0 }); by[k].n += 1; by[k].amt += Number(p.amount); }
+              let run = 0;
+              return Object.keys(by).sort().map((k) => { run += by[k].amt; return <tr key={k}><td className="py-1.5 whitespace-nowrap">{new Date(`${k}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</td><td className="py-1.5 text-right">{by[k].n}</td><td className="py-1.5 text-right font-semibold whitespace-nowrap">{money(by[k].amt, x.currency)}</td><td className="py-1.5 text-right whitespace-nowrap">{money(run, x.currency)}</td></tr>; });
+            })()}</tbody></table>
+        </Section>
+      )}
       {pay && <PaymentForm ao={x} accounts={meta.data?.accounts || []} onClose={() => setPay(false)} onSaved={(d) => { setPay(false); a.setData(d); toast('Payment recorded'); }} />}
       {edit && <AgencyOrderForm ao={x} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); a.reload(); toast('Saved'); }} />}
       {cancel && <CancelPayment p={cancel} onClose={() => setCancel(null)} onSaved={(d) => { setCancel(null); a.setData(d); toast('Payment cancelled'); }} />}

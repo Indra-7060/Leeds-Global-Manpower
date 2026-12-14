@@ -23,7 +23,7 @@ export function Button({ variant = 'primary', size = 'md', className, loading, s
   const ro = useContext(ReadOnlyCtx) && !safe;
   return (
     <button {...p} title={ro ? VIEW_ONLY_HINT : p.title} disabled={p.disabled || loading || ro}
-      className={cx('inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition disabled:cursor-not-allowed disabled:opacity-50', size === 'sm' ? 'px-3 py-1.5 text-sm' : size === 'lg' ? 'px-5 py-3 text-base' : 'px-4 py-2.5 text-[15px]', BTN[variant], className)}>
+      className={cx('inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-semibold transition disabled:cursor-not-allowed disabled:opacity-50', size === 'sm' ? 'px-3 py-1.5 text-sm' : size === 'lg' ? 'px-5 py-3 text-base' : 'px-4 py-2.5 text-[15px]', BTN[variant], className)}>
       {loading && <Spinner className="h-4 w-4" />}{children}
     </button>
   );
@@ -38,12 +38,12 @@ export const CardBody = ({ className, children }) => <div className={cx('p-4 sm:
 export function PageHeader({ title, subtitle, actions, back }) {
   return (
     <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         {back}
-        <h1 className="truncate text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{title}</h1>
+        <h1 className="break-words text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="no-print flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="no-print flex flex-wrap gap-2 sm:justify-end">{actions}</div>}
     </div>
   );
 }
@@ -88,7 +88,7 @@ export function Select({ label, error, hint, required, className, options = [], 
   return (
     <Field label={label} error={error} hint={hint} required={required} className={className}>
       {(id) => (
-        <select id={id} required={required} {...p} className={cx('field-input pr-8', error && 'border-bad')}>
+        <select id={id} required={required} {...p} className={cx('field-input truncate', error && 'border-bad')}>
           {placeholder !== undefined && <option value="">{placeholder}</option>}
           {options.map((o) => { const [v, l] = Array.isArray(o) ? o : typeof o === 'object' ? [o.value, o.label] : [o, o]; return <option key={v} value={v}>{l}</option>; })}
         </select>
@@ -171,15 +171,15 @@ export function DataTable({ columns, rows, onRowClick, empty = 'No records', key
   return (
     <>{sortBar}
     <Card className="overflow-hidden">
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full text-left text-sm">
+      <div className="table-scroll hidden overflow-x-auto md:block">
+        <table className="w-full min-w-full text-left text-sm">
           <thead className="bg-surface-2 text-xs uppercase tracking-wide text-muted">
-            <tr>{columns.map((c) => <th key={c.key} aria-sort={sort === c.sort ? 'ascending' : sort === '-' + c.sort ? 'descending' : undefined} className={cx('px-4 py-3 font-semibold', c.align === 'right' && 'text-right', c.className)}>{head(c)}</th>)}</tr>
+            <tr>{columns.map((c) => <th key={c.key} aria-sort={sort === c.sort ? 'ascending' : sort === '-' + c.sort ? 'descending' : undefined} className={cx('whitespace-nowrap px-4 py-3 font-semibold', c.align === 'right' && 'text-right', c.className)}>{head(c)}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-line">
             {rows.map((r) => (
               <tr key={r[keyField]} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cx(onRowClick && 'cursor-pointer hover:bg-primary-xl/60')}>
-                {columns.map((c) => <td key={c.key} className={cx('px-4 py-3 align-top', c.align === 'right' && 'text-right tabular-nums', c.className)}>{c.render ? c.render(r) : r[c.key] ?? '—'}</td>)}
+                {columns.map((c, i) => <td key={c.key} className={cx('px-4 py-3 align-top', c.align === 'right' ? 'whitespace-nowrap text-right tabular-nums' : i === 0 ? 'min-w-[11rem]' : 'min-w-[7.5rem]', c.className)}>{c.render ? c.render(r) : r[c.key] ?? '—'}</td>)}
               </tr>
             ))}
           </tbody>
