@@ -6,7 +6,7 @@ import { isCrmAdmin, assertAppUser } from '../../lib/auth';
 import { VISIT_OUTCOMES, CLOSED_OUTCOMES, FOLLOW_KEYS } from '../../lib/constants';
 import { parse, reqStr, optStr, optEmail, optCoord, optId, optNum, optDate, reqDate, time } from '../../lib/validate';
 import { paging, paged, intId, sendCsv } from '../../lib/http';
-import { today, dateOnly, localToUtc, localDate, iso } from '../../lib/dates';
+import { today, dateOnly, localToUtc, localDate, iso, qatarStamp } from '../../lib/dates';
 import { notFound, forbidden, conflict, badRequest } from '../../lib/errors';
 import { audit } from '../../services/audit';
 import { upload, storeWithRecords } from '../../services/files';
@@ -106,7 +106,9 @@ async function applyReport(tx: Tx, req: any, visit: any, x: Report, extra: Recor
     purpose: x.purpose ?? '', discussion: x.discussion ?? null, outcome: x.outcome, followUpRemarks: x.followUpRemarks ?? null, notes: x.notes ?? '', location: x.location ?? visit.location,
     nextAction: (x.followUp && x.followUp.type !== 'NONE' ? x.followUp.note || x.followUpRemarks || 'Follow-up' : '').slice(0, 190), ...extra,
   } });
-  await tx.client.update({ where: { id: visit.clientId }, data: { crmStatus: x.outcome } });
+  // The company's status follows its LATEST visit: a back-dated or older report must not overwrite a newer outcome.
+  const latest = await tx.visit.findFirst({ where: { clientId: visit.clientId, status: 'COMPLETED', outcome: { not: '' } }, orderBy: [{ date: 'desc' }, { checkInAt: 'desc' }, { id: 'desc' }], select: { id: true } });
+  if (!latest || latest.id === visit.id) await tx.client.update({ where: { id: visit.clientId }, data: { crmStatus: x.outcome } });
 
   // A NEW report supersedes this executive's older open follow-ups for the company. A corrected report does not.
   if (!editing) await tx.followUp.updateMany({ where: { clientId: visit.clientId, assignedToId: userId, status: { in: ['PENDING', 'SNOOZED'] }, OR: [{ visitId: null }, { visitId: { not: visit.id } }] }, data: { status: 'COMPLETED', completedAt: new Date(), outcome: `Superseded by visit on ${localDate()}` } });
@@ -163,7 +165,7 @@ r.get('/', async (req, res) => {
     const all = await prisma.visit.findMany({ where, orderBy: { checkInAt: 'desc' }, take: 20000, include: { client: true, user: { select: { name: true } }, followUps: true } });
     const t = (d: Date | null) => (d ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Qatar', hour: '2-digit', minute: '2-digit', hour12: false }).format(d) : '');
     return sendCsv(res, `company-visits-${localDate()}.csv`, [['Visit ID', 'Date', 'Executive', 'Company', 'City', 'Person met', 'Designation', 'Phone', 'Purpose', 'Check-in', 'Check-out', 'Status', 'Outcome', 'Discussion', 'Next follow-up', 'Follow-up remarks'],
-      ...all.map((v) => [v.id, iso(v.date), v.user?.name, v.client.name, v.client.city, v.personMet || v.contact, v.personMetDesignation, v.personMetPhone, v.purpose, t(v.checkInAt), t(v.checkOutAt), v.status, v.outcome, v.discussion, v.followUps.find((f) => f.status === 'PENDING')?.dueAt?.toISOString().slice(0, 16).replace('T', ' '), v.followUpRemarks])]);
+      ...all.map((v) => [v.id, iso(v.date), v.user?.name, v.client.name, v.client.city, v.personMet || v.contact, v.personMetDesignation, v.personMetPhone, v.purpose, t(v.checkInAt), t(v.checkOutAt), v.status, v.outcome, v.discussion, qatarStamp(v.followUps.find((f) => f.status === 'PENDING')?.dueAt), v.followUpRemarks])]);
   }
   const [items, total] = await Promise.all([
     prisma.visit.findMany({ where, orderBy: [{ date: 'desc' }, { checkInAt: 'desc' }], skip: p.skip, take: p.take, include: { client: { select: { id: true, name: true, city: true } }, user: { select: { id: true, name: true } }, _count: { select: { documents: true } }, followUps: { where: { status: { in: ['PENDING', 'SNOOZED'] } }, select: { dueAt: true, scheduleType: true } } } }),

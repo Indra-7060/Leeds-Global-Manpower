@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Badge, Button, Card, CardBody, DataTable, ErrorBox, Input, Modal, PageHeader, Select, Tabs, Textarea, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { Badge, Button, Card, CardBody, DataTable, ErrorBox, Input, Modal, PageHeader, Pager, Select, Tabs, Textarea, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { Lookup, clean, orderLabel, searchOrders } from '../components/common';
 
 /** Step 5 — online or direct (overseas) interviews per order. */
 export default function Interviews() {
   const nav = useNavigate(); const toast = useToast();
-  const [q, setQ] = useState({ type: '', from: '', to: '' });
+  const [q, setQ] = useState({ type: '', from: '', to: '', q: '', status: '', sort: '', page: 1 });
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
   const rows = useLoad(() => api.get(`/interviews?${qs}`), [qs]);
   useRealtime(['interview:changed'], rows.reload);
@@ -15,20 +15,25 @@ export default function Interviews() {
   return (
     <>
       <PageHeader title="Interviews" subtitle="Step 5 · Online interviews (Zoom, Teams, WhatsApp…) and direct interviews in the source country." actions={<><Button onClick={() => setAdding(true)}>+ Schedule interview</Button><Button safe variant="secondary" onClick={() => api.download(`/interviews?${qs}&format=csv`).catch(toast.error)}>Export CSV</Button></>} />
-      <Tabs value={q.type} onChange={(type) => setQ({ ...q, type })} tabs={[['', 'All'], ['ONLINE', 'Online'], ['DIRECT', 'Direct']]} />
-      <Card className="mb-4"><CardBody className="grid grid-cols-2 gap-3">
-        <Input label="From" type="date" value={q.from} onChange={(e) => setQ({ ...q, from: e.target.value })} />
-        <Input label="To" type="date" value={q.to} onChange={(e) => setQ({ ...q, to: e.target.value })} />
+      <Tabs value={q.type} onChange={(type) => setQ({ ...q, type, page: 1 })} tabs={[['', 'All'], ['ONLINE', 'Online'], ['DIRECT', 'Direct']]} />
+      <Card className="mb-4"><CardBody className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Input label="Search" className="col-span-2" placeholder="Company, order, trade, interviewer or candidate" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
+        <Select label="Status" placeholder="Any" options={['Scheduled', 'Pending', 'Selected', 'Completed', 'Cancelled']} value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value, page: 1 })} />
+        <div className="col-span-2 grid grid-cols-2 gap-3 md:col-span-1">
+          <Input label="From" type="date" value={q.from} onChange={(e) => setQ({ ...q, from: e.target.value, page: 1 })} />
+          <Input label="To" type="date" value={q.to} onChange={(e) => setQ({ ...q, to: e.target.value, page: 1 })} />
+        </div>
       </CardBody></Card>
       <ErrorBox error={rows.error} />
-      <DataTable rows={rows.data || []} onRowClick={(i) => nav(`/interviews/${i.id}`)} empty="No interviews" columns={[
-        { key: 'date', label: 'Date', render: (i) => <b>{fmtDate(i.date) || 'TBC'}{i.time && ` ${i.time}`}</b> },
-        { key: 'type', label: 'Type', render: (i) => i.type === 'ONLINE' ? <Badge tone="blue">Online · {i.platform}</Badge> : i.type === 'DIRECT' ? <Badge tone="gold">Direct · {i.city}</Badge> : <Badge>{i.method}</Badge> },
-        { key: 'company', label: 'Company / order', render: (i) => <span>{i.client.name}<div className="text-xs text-muted">{i.order ? `${i.order.code} · ${i.order.qty} × ${i.order.trade}` : ''}</div></span> },
+      <DataTable rows={rows.data?.items || []} onRowClick={(i) => nav(`/interviews/${i.id}`)} empty="No interviews" sort={q.sort} onSort={(sort) => setQ({ ...q, sort, page: 1 })} columns={[
+        { key: 'date', label: 'Date', sort: 'date', render: (i) => <b>{fmtDate(i.date) || 'TBC'}{i.time && ` ${i.time}`}</b> },
+        { key: 'type', label: 'Type', sort: 'type', render: (i) => i.type === 'ONLINE' ? <Badge tone="blue">Online · {i.platform}</Badge> : i.type === 'DIRECT' ? <Badge tone="gold">Direct · {i.city}</Badge> : <Badge>{i.method}</Badge> },
+        { key: 'company', label: 'Company / order', sort: 'company', render: (i) => <span>{i.client.name}<div className="text-xs text-muted">{i.order ? `${i.order.code} · ${i.order.qty} × ${i.order.trade}` : ''}</div></span> },
         { key: 'interviewer', label: 'Interviewer', hideMobile: true },
-        { key: 'c', label: 'Candidates', align: 'right', render: (i) => `${i.entries.filter((e) => e.decision === 'Selected').length} / ${i.entries.length} selected` },
-        { key: 'status', label: 'Status', render: (i) => <Badge tone={i.status === 'Completed' ? 'green' : i.status === 'Cancelled' ? 'gray' : 'teal'}>{i.status}</Badge> },
+        { key: 'c', label: 'Candidates', sort: 'candidates', align: 'right', render: (i) => `${i.entries.filter((e) => e.decision === 'Selected').length} / ${i.entries.length} selected` },
+        { key: 'status', label: 'Status', sort: 'status', render: (i) => <Badge tone={i.status === 'Completed' ? 'green' : i.status === 'Cancelled' ? 'gray' : 'teal'}>{i.status}</Badge> },
       ]} />
+      <Pager page={rows.data?.page} pages={rows.data?.pages} total={rows.data?.total} onPage={(page) => setQ({ ...q, page })} />
       {adding && <InterviewForm onClose={() => setAdding(false)} onSaved={(i) => { setAdding(false); nav(`/interviews/${i.id}`); }} />}
     </>
   );

@@ -1,23 +1,31 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Badge, Button, Checkbox, ErrorBox, Input, Loading, Modal, PageHeader, Select, Textarea, fmtDate, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { Badge, Button, Card, CardBody, Checkbox, ErrorBox, Input, Loading, Modal, PageHeader, Pager, Select, Textarea, fmtDate, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { Section, StageBadge } from '../components/common';
 
 /** CVs sent to the client in batches, and the client's decision per CV. */
 export default function Submissions() {
   const [sp] = useSearchParams(); const orderId = sp.get('orderId') || ''; const toast = useToast();
-  const rows = useLoad(() => api.get(`/cv/submissions${orderId ? `?orderId=${orderId}` : ''}`), [orderId]);
+  const [q, setQ] = useState({ q: '', status: '', sort: '', page: 1 });
+  const qs = new URLSearchParams(Object.entries({ ...q, orderId }).filter(([, v]) => v)).toString();
+  const rows = useLoad(() => api.get(`/cv/submissions?${qs}`), [qs]);
+  const list = rows.data?.items;
   useRealtime(['candidate:changed'], rows.reload);
   const decide = async (s, it, decision) => { try { await api.put(`/cv/submissions/${s.id}/items/${it.id}`, { decision }); rows.reload(); } catch (e) { toast.error(e); } };
   return (
     <>
       <PageHeader title="CV submissions" subtitle="CVs sent to clients. Record shortlisted / rejected per candidate. Submit new CVs from an order page." />
       {orderId && <p className="mb-3 text-sm">Showing one order · <Link className="font-semibold text-primary" to="/submissions">show all</Link></p>}
+      <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-4">
+        <Input label="Search" className="sm:col-span-2" placeholder="Submission, order, trade, company or candidate" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} />
+        <Select label="Status" placeholder="Any" options={[['SUBMITTED', 'Submitted'], ['FEEDBACK', 'Feedback received']]} value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value, page: 1 })} />
+        <Select label="Sort by" options={[['', 'Newest first'], ['date', 'Oldest first'], ['company', 'Company A–Z'], ['-company', 'Company Z–A'], ['order', 'Order'], ['-candidates', 'Most CVs'], ['status', 'Status']]} value={q.sort} onChange={(e) => setQ({ ...q, sort: e.target.value, page: 1 })} />
+      </CardBody></Card>
       <ErrorBox error={rows.error} />
-      {!rows.data ? <Loading /> : rows.data.length === 0 ? <p className="py-10 text-center text-muted">No CV submissions yet</p> : (
+      {!list ? <Loading /> : list.length === 0 ? <p className="py-10 text-center text-muted">{q.q || q.status ? 'No CV submissions match' : 'No CV submissions yet'}</p> : (
         <div className="flex flex-col gap-3">
-          {rows.data.map((s) => (
+          {list.map((s) => (
             <Section key={s.id} title={<span>{s.code} · <Link className="text-primary" to={`/orders/${s.order.id}`}>{s.order.code} {s.order.trade}</Link> <span className="font-normal text-muted">· {s.client.name} · {fmtDate(s.submittedAt)} · {s.method}</span></span>} actions={<Badge tone={s.status === 'FEEDBACK' ? 'teal' : 'amber'}>{s.status === 'FEEDBACK' ? 'Feedback received' : 'Awaiting client'}</Badge>}>
               <ul className="divide-y divide-line">{s.items.map((it) => (
                 <li key={it.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -29,6 +37,7 @@ export default function Submissions() {
           ))}
         </div>
       )}
+      <Pager page={rows.data?.page} pages={rows.data?.pages} total={rows.data?.total} onPage={(page) => setQ({ ...q, page })} />
     </>
   );
 }

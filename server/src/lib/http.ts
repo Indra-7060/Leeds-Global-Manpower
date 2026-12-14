@@ -31,3 +31,16 @@ export function sendCsv(res: Response, filename: string, rows: unknown[][]) {
 }
 /** Normalised comparison key for Client.nameKey / Agency.nameKey — the Next.js app's own helper, so both apps always agree. */
 export { norm } from '../../../src/lib/util';
+
+/**
+ * Column sorting for list endpoints: ?sort=field (ascending) or ?sort=-field (descending), limited to the fields a route allows.
+ * An unknown or missing field keeps the route's default order. The default order is appended as a tie-breaker.
+ */
+export function sortOrder(q: any, allowed: Record<string, (dir: 'asc' | 'desc') => any>, fallback: any[]): any[] {
+  const raw = typeof q?.sort === 'string' ? q.sort : '';
+  const desc = raw.startsWith('-');
+  const f = allowed[desc ? raw.slice(1) : raw];
+  return f ? [f(desc ? 'desc' : 'asc'), ...fallback] : fallback;
+}
+/** Lists that historically return a plain array (also used by dropdowns) are paged only when the screen sends ?page=. */
+export const wantsPage = (q: any) => q?.page !== undefined && q?.page !== '';

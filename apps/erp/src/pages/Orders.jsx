@@ -6,7 +6,7 @@ import { CountrySelect, Lookup, clean, money, searchCompanies, useOrderMeta } fr
 
 export default function Orders() {
   const nav = useNavigate(); const toast = useToast(); const meta = useOrderMeta();
-  const [q, setQ] = useState({ q: '', status: '', page: 1 });
+  const [q, setQ] = useState({ q: '', status: '', sort: '', page: 1 });
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
   const rows = useLoad(() => api.get(`/orders?${qs}`), [qs]);
   useRealtime(['order:changed', 'candidate:changed'], rows.reload);
@@ -19,15 +19,15 @@ export default function Orders() {
         <Select label="Status" placeholder="Any" options={meta.data?.statuses || []} value={q.status} onChange={(e) => setQ({ ...q, status: e.target.value, page: 1 })} />
       </CardBody></Card>
       <ErrorBox error={rows.error} />
-      <DataTable rows={rows.data?.items || []} onRowClick={(o) => nav(`/orders/${o.id}`)} empty="No orders" columns={[
-        { key: 'code', label: 'Order', render: (o) => <b className="text-primary">{o.code}</b> },
-        { key: 'client', label: 'Company', render: (o) => o.client.name },
-        { key: 'trade', label: 'Trade', render: (o) => `${o.qty} × ${o.trade}` },
+      <DataTable rows={rows.data?.items || []} onRowClick={(o) => nav(`/orders/${o.id}`)} empty="No orders" sort={q.sort} onSort={(sort) => setQ({ ...q, sort, page: 1 })} columns={[
+        { key: 'code', label: 'Order', sort: 'code', render: (o) => <b className="text-primary">{o.code}</b> },
+        { key: 'client', label: 'Company', sort: 'company', render: (o) => o.client.name },
+        { key: 'trade', label: 'Trade', sort: 'trade', render: (o) => `${o.qty} × ${o.trade}` },
         { key: 'country', label: 'Source' },
-        { key: 'status', label: 'Status' },
-        { key: 'cands', label: 'Candidates', align: 'right', render: (o) => `${o._count.candidates}/${o.qty}` },
+        { key: 'status', label: 'Status', sort: 'status' },
+        { key: 'cands', label: 'Candidates', sort: 'candidates', align: 'right', render: (o) => `${o._count.candidates}/${o.qty}` },
         { key: 'lead', label: 'Lead', hideMobile: true, render: (o) => o.lead?.code || '—' },
-        { key: 'date', label: 'Date', hideMobile: true, render: (o) => fmtDate(o.orderDate || o.createdAt) },
+        { key: 'date', label: 'Date', sort: 'date', hideMobile: true, render: (o) => fmtDate(o.orderDate || o.createdAt) },
       ]} />
       <Pager page={rows.data?.page} pages={rows.data?.pages} total={rows.data?.total} onPage={(page) => setQ({ ...q, page })} />
       {adding && <OrderForm onClose={() => setAdding(false)} onSaved={(o) => { setAdding(false); toast(`Order ${o.code} created`); nav(`/orders/${o.id}`); }} />}

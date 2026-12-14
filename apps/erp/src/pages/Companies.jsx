@@ -7,7 +7,7 @@ import { clean } from '../components/common';
 /** Step 3 — companies first, then orders. */
 export default function Companies() {
   const nav = useNavigate(); const toast = useToast();
-  const [q, setQ] = useState({ q: '', all: '', archived: '', page: 1 });
+  const [q, setQ] = useState({ q: '', all: '', archived: '', sort: '', page: 1 });
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
   const rows = useLoad(() => api.get(`/companies?${qs}`), [qs]);
   useRealtime(['company:changed', 'order:changed'], rows.reload);
@@ -21,13 +21,13 @@ export default function Companies() {
         <Checkbox label="Show archived only" checked={q.archived === '1'} onChange={(e) => setQ({ ...q, archived: e.target.checked ? '1' : '', page: 1 })} />
       </CardBody></Card>
       <ErrorBox error={rows.error} />
-      <DataTable rows={rows.data?.items || []} onRowClick={(c) => nav(`/companies/${c.id}`)} empty={q.archived ? 'No archived companies' : 'No companies'} columns={[
-        { key: 'name', label: 'Company', render: (c) => <span className="font-semibold">{c.name}</span> },
-        { key: 'sector', label: 'Sector', hideMobile: true, render: (c) => c.industry || c.sector || '—' },
-        { key: 'city', label: 'City' },
+      <DataTable rows={rows.data?.items || []} onRowClick={(c) => nav(`/companies/${c.id}`)} empty={q.archived ? 'No archived companies' : 'No companies'} sort={q.sort} onSort={(sort) => setQ({ ...q, sort, page: 1 })} columns={[
+        { key: 'name', label: 'Company', sort: 'name', render: (c) => <span className="font-semibold">{c.name}</span> },
+        { key: 'sector', label: 'Sector', sort: 'sector', hideMobile: true, render: (c) => c.industry || c.sector || '—' },
+        { key: 'city', label: 'City', sort: 'city' },
         { key: 'type', label: 'Type', render: (c) => c.archivedAt ? <Badge tone="red">Archived</Badge> : c.isRecruitmentClient ? <Badge tone="green">Client</Badge> : <Badge tone="gold">Prospect</Badge> },
-        { key: 'orders', label: 'Orders', align: 'right', render: (c) => c._count.orders },
-        { key: 'cands', label: 'Candidates', align: 'right', render: (c) => c._count.candidates },
+        { key: 'orders', label: 'Orders', sort: 'orders', align: 'right', render: (c) => c._count.orders },
+        { key: 'cands', label: 'Candidates', sort: 'candidates', align: 'right', render: (c) => c._count.candidates },
         { key: 'visas', label: 'Visa quotas', align: 'right', hideMobile: true, render: (c) => c._count.visaQuotas },
       ]} />
       <Pager page={rows.data?.page} pages={rows.data?.pages} total={rows.data?.total} onPage={(page) => setQ({ ...q, page })} />

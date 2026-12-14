@@ -142,14 +142,39 @@ export function Tabs({ tabs, value, onChange }) {
 }
 
 // ───────── responsive data table (table on md+, cards on phones) ─────────
-export function DataTable({ columns, rows, onRowClick, empty = 'No records', keyField = 'id', footer }) {
-  if (!rows?.length) return <Card><Empty title={empty} /></Card>;
+/**
+ * Table with optional column sorting: give a column `sort: 'field'` and pass `sort` ('field' or '-field') and `onSort`.
+ * Clicking a header sorts ascending, clicking it again sorts descending. On phones a "Sort by" select is shown instead.
+ */
+export function DataTable({ columns, rows, onRowClick, empty = 'No records', keyField = 'id', footer, sort, onSort }) {
+  const sortable = onSort ? columns.filter((c) => c.sort) : [];
+  const sortBar = sortable.length > 0 && (
+    <div className="no-print mb-2 flex items-center justify-end gap-2 text-sm md:hidden">
+      <label className="text-muted" htmlFor="dt-sort">Sort by</label>
+      <select id="dt-sort" className="rounded-lg border border-line bg-surface px-2 py-1" value={sort || ''} onChange={(e) => onSort(e.target.value)}>
+        <option value="">Default</option>
+        {sortable.flatMap((c) => [<option key={c.sort} value={c.sort}>{c.label} ↑</option>, <option key={'-' + c.sort} value={'-' + c.sort}>{c.label} ↓</option>])}
+      </select>
+    </div>
+  );
+  if (!rows?.length) return <>{sortBar}<Card><Empty title={empty} /></Card></>;
+  const head = (c) => {
+    if (!onSort || !c.sort) return c.label;
+    const active = sort === c.sort ? 'asc' : sort === '-' + c.sort ? 'desc' : null;
+    return (
+      <button type="button" className={cx('inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink', active && 'text-ink')} aria-label={`Sort by ${c.label}`}
+        onClick={() => onSort(active === 'asc' ? '-' + c.sort : c.sort)}>
+        {c.label}<span aria-hidden className="text-[10px]">{active === 'asc' ? '▲' : active === 'desc' ? '▼' : '↕'}</span>
+      </button>
+    );
+  };
   return (
+    <>{sortBar}
     <Card className="overflow-hidden">
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-left text-sm">
           <thead className="bg-surface-2 text-xs uppercase tracking-wide text-muted">
-            <tr>{columns.map((c) => <th key={c.key} className={cx('px-4 py-3 font-semibold', c.align === 'right' && 'text-right', c.className)}>{c.label}</th>)}</tr>
+            <tr>{columns.map((c) => <th key={c.key} aria-sort={sort === c.sort ? 'ascending' : sort === '-' + c.sort ? 'descending' : undefined} className={cx('px-4 py-3 font-semibold', c.align === 'right' && 'text-right', c.className)}>{head(c)}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-line">
             {rows.map((r) => (
@@ -174,6 +199,7 @@ export function DataTable({ columns, rows, onRowClick, empty = 'No records', key
         ))}
       </ul>
     </Card>
+    </>
   );
 }
 export function Pager({ page, pages, total, onPage }) {

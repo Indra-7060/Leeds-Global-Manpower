@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../db';
 import { requirePerm, hasFinance } from '../../lib/auth';
 import { parse, optStr, reqStr, optNum, optDate, optId } from '../../lib/validate';
-import { intId, paging, paged } from '../../lib/http';
+import { intId, paging, paged, sortOrder, wantsPage } from '../../lib/http';
 import { dateOnly } from '../../lib/dates';
 import { notFound } from '../../lib/errors';
 import { leadInclude, convertLead, returnLead } from '../../services/leads';
@@ -35,7 +35,7 @@ r.get('/', async (req, res) => {
   const where: any = { workspace: req.ws, transferStatus: q.status ? q.status : { in: ['PENDING', 'FAILED', 'TRANSFERRED', 'RETURNED'] } };
   if (q.q) where.OR = [{ code: { contains: q.q } }, { client: { name: { contains: q.q } } }];
   const [items, total, waiting] = await Promise.all([
-    prisma.lead.findMany({ where, orderBy: [{ sentAt: 'desc' }, { createdAt: 'desc' }], skip: p.skip, take: p.take, include: { client: { select: { id: true, name: true } }, executive: { select: { name: true } }, requirements: { select: { trade: true, quantity: true, orderId: true } }, orders: { select: { id: true, code: true } } } }),
+    prisma.lead.findMany({ where, orderBy: sortOrder(req.query, { code: (d) => ({ id: d }), company: (d) => ({ client: { name: d } }), sent: (d) => ({ sentAt: d }), status: (d) => ({ transferStatus: d }), executive: (d) => ({ executive: { name: d } }) }, [{ sentAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }]), skip: p.skip, take: p.take, include: { client: { select: { id: true, name: true } }, executive: { select: { name: true } }, requirements: { select: { trade: true, quantity: true, orderId: true } }, orders: { select: { id: true, code: true } } } }),
     prisma.lead.count({ where }),
     prisma.lead.count({ where: { workspace: req.ws, transferStatus: { in: ['PENDING', 'FAILED'] } } }),
   ]);

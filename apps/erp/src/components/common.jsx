@@ -45,7 +45,7 @@ export function CountrySelect(props) {
   const m = useOrderMeta();
   return <Select placeholder="Choose…" options={m.data?.countries || []} {...props} />;
 }
-export const money = (n) => (n === undefined || n === null ? '—' : `QAR ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
+export const money = (n, cur = 'QAR') => (n === undefined || n === null ? '—' : `${cur} ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
 export const Section = ({ title, actions, children, className }) => (
   <section className={cx('rounded-[var(--radius-card)] border border-line bg-surface p-4 sm:p-5', className)}>
     {(title || actions) && <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{title}</h2>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>}

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { parse, reqStr, optStr, optEmail, optDate, optId, reqInt } from '../../lib/validate';
-import { intId, paging, paged } from '../../lib/http';
+import { intId, paging, paged, sortOrder, wantsPage } from '../../lib/http';
 import { dateOnly } from '../../lib/dates';
 import { badRequest, notFound, conflict } from '../../lib/errors';
 import { upload, storeWithRecords } from '../../services/files';
@@ -29,7 +29,7 @@ r.get('/intake', async (req, res) => {
   const where: any = { workspace: req.ws, status: q.status ?? undefined };
   if (q.q) where.OR = [{ filename: { contains: q.q } }, { fullName: { contains: q.q } }, { passportNo: { contains: q.q } }, { emailFrom: { contains: q.q } }];
   const [items, total] = await Promise.all([
-    prisma.cvIntakeItem.findMany({ where, orderBy: { receivedAt: 'desc' }, skip: p.skip, take: p.take, include: INTAKE_INCLUDE }),
+    prisma.cvIntakeItem.findMany({ where, orderBy: sortOrder(req.query, { received: (d) => ({ receivedAt: d }), name: (d) => ({ fullName: d }), file: (d) => ({ filename: d }), status: (d) => ({ status: d }), from: (d) => ({ emailFrom: d }) }, [{ receivedAt: 'desc' }, { id: 'desc' }]), skip: p.skip, take: p.take, include: INTAKE_INCLUDE }),
     prisma.cvIntakeItem.count({ where }),
   ]);
   res.json(paged(items, total, p));
@@ -178,8 +178,17 @@ r.post('/intake/:id/candidate', async (req, res) => {
 
 // CV submissions to the client (a batch of candidates for one order) with the client's decision per candidate.
 r.get('/submissions', async (req, res) => {
-  const q = parse(z.object({ orderId: optId() }), req.query);
-  res.json(await prisma.cvSubmission.findMany({ where: { workspace: req.ws, orderId: q.orderId ?? undefined }, orderBy: { submittedAt: 'desc' }, take: 300, include: { order: { select: { id: true, code: true, trade: true } }, client: { select: { name: true } }, items: { include: { candidate: { select: { id: true, code: true, name: true, status: true } } } } } }));
+  const q = parse(z.object({ orderId: optId(), q: optStr(100), status: optStr(20) }), req.query);
+  const where: any = { workspace: req.ws, orderId: q.orderId ?? undefined, status: q.status ?? undefined };
+  if (q.q) where.OR = [{ code: { contains: q.q } }, { client: { name: { contains: q.q } } }, { order: { code: { contains: q.q } } }, { order: { trade: { contains: q.q } } }, { items: { some: { candidate: { OR: [{ name: { contains: q.q } }, { code: { contains: q.q } }] } } } }];
+  const orderBy = sortOrder(req.query, { code: (d) => ({ id: d }), date: (d) => ({ submittedAt: d }), company: (d) => ({ client: { name: d } }), order: (d) => ({ order: { code: d } }), status: (d) => ({ status: d }), candidates: (d) => ({ items: { _count: d } }) }, [{ submittedAt: 'desc' }, { id: 'desc' }]);
+  const subInclude = { order: { select: { id: true, code: true, trade: true } }, client: { select: { name: true } }, items: { include: { candidate: { select: { id: true, code: true, name: true, status: true } } } } } as const;
+  if (wantsPage(req.query)) {
+    const p = paging(req.query);
+    const [items, total] = await Promise.all([prisma.cvSubmission.findMany({ where, orderBy, skip: p.skip, take: p.take, include: subInclude }), prisma.cvSubmission.count({ where })]);
+    return res.json(paged(items, total, p));
+  }
+  res.json(await prisma.cvSubmission.findMany({ where, orderBy, take: 300, include: { order: { select: { id: true, code: true, trade: true } }, client: { select: { name: true } }, items: { include: { candidate: { select: { id: true, code: true, name: true, status: true } } } } } }));
 });
 r.post('/submissions', async (req, res) => {
   const x = parse(z.object({ orderId: reqInt(1), candidateIds: z.array(z.coerce.number().int().min(1)).min(1, 'Choose candidates').max(500), method: optStr(20), notes: optStr(2000), submittedAt: optDate() }), req.body);

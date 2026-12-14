@@ -6,7 +6,7 @@ import { CountrySelect, Lookup, StageBadge, clean, orderLabel, searchOrders, use
 
 export default function Candidates() {
   const nav = useNavigate(); const toast = useToast(); const meta = useCandidateMeta(); const [sp] = useSearchParams();
-  const [q, setQ] = useState({ q: '', status: sp.get('status') || '', step: '', orderId: sp.get('orderId') || '', page: 1 });
+  const [q, setQ] = useState({ q: '', status: sp.get('status') || '', step: '', orderId: sp.get('orderId') || '', sort: '', page: 1 });
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
   const rows = useLoad(() => api.get(`/candidates?${qs}`), [qs]);
   useRealtime(['candidate:changed'], rows.reload);
@@ -21,13 +21,13 @@ export default function Candidates() {
         <Select label="Next process step" placeholder="Any" options={[...steps.map((s) => [s.key, s.label]), ['COMPLETE', 'Complete']]} value={q.step} onChange={(e) => setQ({ ...q, step: e.target.value, page: 1 })} />
       </CardBody></Card>
       <ErrorBox error={rows.error} />
-      <DataTable rows={rows.data?.items || []} onRowClick={(c) => nav(`/candidates/${c.id}`)} empty="No candidates" columns={[
-        { key: 'name', label: 'Candidate', render: (c) => <span><b>{c.name}</b><div className="text-xs text-muted">{c.code} · {c.passport || 'no passport'}</div></span> },
-        { key: 'company', label: 'Company / order', render: (c) => <span>{c.client.name}<div className="text-xs text-muted">{c.order?.code} · {c.order?.trade}</div></span> },
-        { key: 'country', label: 'Country', hideMobile: true },
-        { key: 'status', label: 'Stage', render: (c) => <StageBadge stage={c.status} /> },
-        { key: 'progress', label: 'Process', render: (c) => <Progress process={c.process} steps={steps} /> },
-        { key: 'docs', label: 'Docs', align: 'right', hideMobile: true, render: (c) => c._count.documents },
+      <DataTable rows={rows.data?.items || []} onRowClick={(c) => nav(`/candidates/${c.id}`)} empty="No candidates" sort={q.sort} onSort={(sort) => setQ({ ...q, sort, page: 1 })} columns={[
+        { key: 'name', label: 'Candidate', sort: 'name', render: (c) => <span><b>{c.name}</b><div className="text-xs text-muted">{c.code} · {c.passport || 'no passport'}</div></span> },
+        { key: 'company', label: 'Company / order', sort: 'company', render: (c) => <span>{c.client.name}<div className="text-xs text-muted">{c.order?.code} · {c.order?.trade}</div></span> },
+        { key: 'country', label: 'Country', sort: 'country', hideMobile: true },
+        { key: 'status', label: 'Stage', sort: 'stage', render: (c) => <StageBadge stage={c.status} /> },
+        { key: 'progress', label: 'Process', sort: 'progress', render: (c) => <Progress process={c.process} steps={steps} /> },
+        { key: 'docs', label: 'Docs', sort: 'docs', align: 'right', hideMobile: true, render: (c) => c._count.documents },
       ]} />
       <Pager page={rows.data?.page} pages={rows.data?.pages} total={rows.data?.total} onPage={(page) => setQ({ ...q, page })} />
       {adding && <CandidateForm onClose={() => setAdding(false)} onSaved={(c) => { setAdding(false); toast(`Candidate ${c.code} added`); nav(`/candidates/${c.id}`); }} />}

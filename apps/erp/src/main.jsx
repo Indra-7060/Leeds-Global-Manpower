@@ -40,6 +40,7 @@ import Tickets from './pages/Tickets';
 import Tasks from './pages/Tasks';
 import ServiceFees from './pages/ServiceFees';
 import ServiceFeeTermDetail from './pages/ServiceFeeTermDetail';
+import Reports from './pages/Reports';
 
 // Navigation follows the client's workflow order (V4): visits → leads → companies & orders → CVs → interviews → payments → candidates.
 const nav = [
@@ -72,6 +73,7 @@ const nav = [
   { to: '/corporate/fees', module: 'corporate_fees', label: 'Placement fees', icon: '💰', perm: 'erp.finance' },
   { section: '7 · Control' },
   { to: '/contracts', module: 'contracts', label: 'Contracts', icon: '📑', perm: 'erp.contracts.view' },
+  { to: '/reports', module: 'candidates', label: 'Reports', icon: '📈' },
   { to: '/tasks', module: 'tasks', label: 'Tasks', icon: '✓' },
   { to: '/team', label: 'Team', icon: '👥', perm: 'erp.users.manage' },
 ];
@@ -122,6 +124,7 @@ createRoot(document.getElementById('root')).render(
               <Route path="service-fees/terms/:id" element={<ServiceFeeTermDetail />} />
               <Route path="expiring" element={<Expiring />} />
               <Route path="agencies" element={<Agencies />} />
+              <Route path="reports" element={<Reports />} />
               <Route path="team" element={<UsersPage title="Recruitment team" />} />
               <Route path="*" element={<div className="py-20 text-center text-muted">Page not found</div>} />
             </Route>

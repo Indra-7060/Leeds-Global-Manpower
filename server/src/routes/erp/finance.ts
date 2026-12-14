@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma, type Tx } from '../../db';
 import { requirePerm, isErpAdmin } from '../../lib/auth';
 import { parse, reqStr, optStr, optNum, optDate, reqDate, optId, reqInt, defined } from '../../lib/validate';
-import { intId, sendCsv } from '../../lib/http';
+import { intId, sendCsv, sortOrder, wantsPage, paging, paged } from '../../lib/http';
 import { dateOnly, localDate, iso } from '../../lib/dates';
 import { notFound, badRequest, conflict, forbidden } from '../../lib/errors';
 import { C } from '../../../../src/lib/config';
@@ -25,12 +25,20 @@ r.get('/meta', (_req, res) => res.json({ accounts: C.financeAccounts, categories
 // ── agency orders ──
 const aoBody = z.object({ agencyId: reqInt(1), orderId: optId(), quantity: reqInt(1), feePerHead: z.coerce.number().min(0), otherCharges: optNum(0), currency: optStr(3), orderDate: optDate(), status: z.enum(['OPEN', 'PARTLY_PAID', 'PAID', 'CANCELLED']).optional(), notes: optStr(5000) });
 r.get('/agency-orders', async (req, res) => {
-  const q = parse(z.object({ agencyId: optId(), orderId: optId(), status: optStr(20) }), req.query);
-  const items = await prisma.agencyOrder.findMany({ where: { workspace: req.ws, agencyId: q.agencyId ?? undefined, orderId: q.orderId ?? undefined, status: q.status ?? undefined }, orderBy: { createdAt: 'desc' }, take: 1000,
+  const q = parse(z.object({ agencyId: optId(), orderId: optId(), status: optStr(20), q: optStr(100) }), req.query);
+  const where: any = { workspace: req.ws, agencyId: q.agencyId ?? undefined, orderId: q.orderId ?? undefined, status: q.status ?? undefined };
+  if (q.q) where.OR = [{ code: { contains: q.q } }, { agency: { name: { contains: q.q } } }, { order: { code: { contains: q.q } } }, { order: { trade: { contains: q.q } } }, { client: { name: { contains: q.q } } }];
+  const orderBy = sortOrder(req.query, { code: (d) => ({ id: d }), date: (d) => ({ orderDate: d }), agency: (d) => ({ agency: { name: d } }), order: (d) => ({ order: { code: d } }), status: (d) => ({ status: d }), qty: (d) => ({ quantity: d }) }, [{ createdAt: 'desc' }, { id: 'desc' }]);
+  const items = await prisma.agencyOrder.findMany({ where, orderBy, take: 5000,
     include: { agency: { select: { id: true, name: true } }, order: { select: { id: true, code: true, trade: true } }, client: { select: { name: true } }, payments: { select: { amount: true, status: true } } } });
   const out = items.map(({ payments, ...a }) => { const total = agencyTotal(a); const paid = paidOf(payments); return { ...a, total, paid, balance: Math.round((total - paid) * 100) / 100 }; });
+  // total / paid / balance are computed, so they are sorted here rather than in the query
+  const rs = typeof req.query.sort === 'string' ? req.query.sort : '', rd = rs.startsWith('-') ? -1 : 1, rk = rs.replace(/^-/, '');
+  if (rk === 'total' || rk === 'paid' || rk === 'balance') out.sort((a: any, b: any) => (a[rk] - b[rk]) * rd || b.id - a.id);
   if (req.query.format === 'csv') return sendCsv(res, `agency-orders-${localDate()}.csv`, [['Code', 'Date', 'Agency', 'Order', 'Company', 'Qty', 'Fee/head', 'Other charges', 'Total', 'Paid', 'Balance', 'Status'], ...out.map((a) => [a.code, iso(a.orderDate), a.agency.name, a.order?.code, a.client?.name, a.quantity, n(a.feePerHead), n(a.otherCharges), a.total, a.paid, a.balance, a.status])]);
-  res.json(out);
+  if (!wantsPage(req.query)) return res.json(out);
+  const p = paging(req.query);
+  res.json(paged(out.slice(p.skip, p.skip + p.take), out.length, p));
 });
 r.post('/agency-orders', async (req, res) => {
   const x = parse(aoBody, req.body);
@@ -128,10 +136,17 @@ r.post('/payments/:pid/cancel', async (req, res) => {
 // ── Leads Global expenses (outgoing ledger rows that are not agency payments) ──
 const expBody = z.object({ date: reqDate(), amount: z.coerce.number().positive(), account: z.enum(C.financeAccounts as [string, ...string[]]), category: z.enum(C.financeCategories as [string, ...string[]]), party: reqStr(190), orderId: optId(), ref: optStr(190), note: optStr(190) });
 r.get('/expenses', async (req, res) => {
-  const q = parse(z.object({ month: optStr(7) }), req.query);
+  const q = parse(z.object({ month: optStr(7), q: optStr(100), category: optStr(60), status: optStr(12) }), req.query);
   const ym = q.month || localDate().slice(0, 7);
   const [y, m] = ym.split('-').map(Number);
-  res.json(await prisma.financeEntry.findMany({ where: { workspace: req.ws, division: 'labour', direction: 'Outgoing', agencyOrderId: null, date: { gte: new Date(Date.UTC(y, m - 1, 1)), lt: new Date(Date.UTC(y, m, 1)) } }, orderBy: [{ date: 'desc' }, { id: 'desc' }] }));
+  const where: any = { workspace: req.ws, division: 'labour', direction: 'Outgoing', agencyOrderId: null, category: q.category ?? undefined, status: q.status ?? undefined, date: { gte: new Date(Date.UTC(y, m - 1, 1)), lt: new Date(Date.UTC(y, m, 1)) } };
+  if (q.q) where.OR = [{ party: { contains: q.q } }, { category: { contains: q.q } }, { ref: { contains: q.q } }, { note: { contains: q.q } }, { orderRef: { contains: q.q } }, { client: { contains: q.q } }];
+  const orderBy = sortOrder(req.query, { date: (d) => ({ date: d }), amount: (d) => ({ amount: d }), category: (d) => ({ category: d }), party: (d) => ({ party: d }), account: (d) => ({ account: d }), status: (d) => ({ status: d }) }, [{ date: 'desc' }, { id: 'desc' }]);
+  if (!wantsPage(req.query)) return res.json(await prisma.financeEntry.findMany({ where, orderBy }));
+  const p = paging(req.query);
+  const [items, total, sum] = await Promise.all([prisma.financeEntry.findMany({ where, orderBy, skip: p.skip, take: p.take }), prisma.financeEntry.count({ where }),
+    prisma.financeEntry.aggregate({ where: { ...where, status: { not: 'CANCELLED' } }, _sum: { amount: true } })]);
+  res.json({ ...paged(items, total, p), totalAmount: n(sum._sum.amount) });
 });
 r.post('/expenses', async (req, res) => {
   const x = parse(expBody, req.body);
@@ -274,13 +289,12 @@ r.get('/entries/:id/history', async (req, res) => {
 });
 
 /** V4 12-month tracker: agency payments, other expenses, QVC/visa (ledger), revenue earned (by order trigger) and payroll estimate. */
-r.get('/monthly', async (req, res) => {
-  const year = Number(req.query.year) || Number(localDate().slice(0, 4));
-  if (year < 2000 || year > 2100) throw badRequest('Invalid year');
+/** The V4 12-month cost tracker figures (also used by the revenue-versus-cost report). */
+export async function monthlyFigures(ws: string, year: number) {
   const from = new Date(Date.UTC(year, 0, 1)); const to = new Date(Date.UTC(year + 1, 0, 1));
   const [entries, cands] = await Promise.all([
-    prisma.financeEntry.findMany({ where: { workspace: req.ws, division: 'labour', date: { gte: from, lt: to }, status: { not: 'CANCELLED' } }, select: { date: true, direction: true, division: true, category: true, amount: true, agencyOrderId: true } }),
-    prisma.candidate.findMany({ where: { workspace: req.ws, status: { not: 'Rejected' }, orderId: { not: null } }, select: { status: true, process: { select: { interviewDate: true, arrivalDate: true, deployedDate: true } }, order: { select: { ratePerHead: true, revenueTrigger: true, salary: true, foodAllowance: true } } } }),
+    prisma.financeEntry.findMany({ where: { workspace: ws, division: 'labour', date: { gte: from, lt: to }, status: { not: 'CANCELLED' } }, select: { date: true, direction: true, division: true, category: true, amount: true, agencyOrderId: true } }),
+    prisma.candidate.findMany({ where: { workspace: ws, status: { not: 'Rejected' }, orderId: { not: null } }, select: { status: true, process: { select: { interviewDate: true, arrivalDate: true, deployedDate: true } }, order: { select: { ratePerHead: true, revenueTrigger: true, salary: true, foodAllowance: true } } } }),
   ]);
   const months = Array.from({ length: 12 }, (_, i) => ({ month: `${year}-${String(i + 1).padStart(2, '0')}`, agencyPayments: 0, qvcVisa: 0, otherExpenses: 0, totalCost: 0, received: 0, revenueEarned: 0, payrollEstimate: 0, deployed: 0 }));
   const QV = ['QVC charge', 'Visa investment'];
@@ -303,6 +317,12 @@ r.get('/monthly', async (req, res) => {
   }
   for (const m of months) { m.totalCost = m.agencyPayments + m.qvcVisa + m.otherExpenses; for (const k of Object.keys(m) as (keyof typeof m)[]) if (typeof m[k] === 'number') (m as any)[k] = Math.round((m[k] as number) * 100) / 100; }
   const totals = months.reduce((t, m) => { for (const k of Object.keys(m)) if (k !== 'month' && k !== 'deployed') (t as any)[k] = Math.round(((t as any)[k] + (m as any)[k]) * 100) / 100; return t; }, { agencyPayments: 0, qvcVisa: 0, otherExpenses: 0, totalCost: 0, received: 0, revenueEarned: 0, payrollEstimate: 0 });
+  return { months, totals };
+}
+r.get('/monthly', async (req, res) => {
+  const year = Number(req.query.year) || Number(localDate().slice(0, 4));
+  if (year < 2000 || year > 2100) throw badRequest('Invalid year');
+  const { months, totals } = await monthlyFigures(req.ws, year);
   if (req.query.format === 'csv') return sendCsv(res, `monthly-cost-${year}.csv`, [['Month', 'Agency payments', 'QVC / visa', 'Other expenses', 'Total cost', 'Received', 'Revenue earned', 'Deployed (end of month)', 'Payroll estimate'], ...months.map((m) => [m.month, m.agencyPayments, m.qvcVisa, m.otherExpenses, m.totalCost, m.received, m.revenueEarned, m.deployed, m.payrollEstimate]), ['TOTAL', totals.agencyPayments, totals.qvcVisa, totals.otherExpenses, totals.totalCost, totals.received, totals.revenueEarned, '', totals.payrollEstimate]]);
   res.json({ year, currency: C.app.currency, months, totals });
 });

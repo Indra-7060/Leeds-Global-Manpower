@@ -440,9 +440,21 @@ const paymentBody = z.object({
   account: enumOf(ACCOUNTS, 'Account').default(DEFAULT_ACCOUNT), reference: optStr(191), note: optStr(191),
 });
 /** Next.js saveDomPayment rules: Outgoing only as "Refund paid"; "Refund paid" only Outgoing; Incoming needs a fee agreement. */
-async function checkPayment(db: any, caseId: number, x: z.infer<typeof paymentBody>) {
+async function checkPayment(db: any, caseId: number, x: z.infer<typeof paymentBody>, excludeId?: number) {
   if (x.direction === 'Outgoing' && x.category !== 'Refund paid') throw fieldError('category', 'Outgoing payments are for refunds — choose “Refund paid”.');
   if (x.direction === 'Incoming' && x.category === 'Refund paid') throw fieldError('category', '“Refund paid” must be an Outgoing payment.');
+  if (x.category === 'Refund paid') {
+    // A sponsor refund is paid only after the Managing Director has approved a refund claim on this case,
+    // and never beyond the approved estimates (when every approved claim has one).
+    const approved = await db.refundClaim.findMany({ where: { caseId, status: 'Approved' }, select: { estimate: true } });
+    if (!approved.length) throw conflict('A refund can only be recorded after the Managing Director approves a refund claim for this case.', { category: 'No approved refund claim' });
+    if (approved.every((a: any) => a.estimate != null)) {
+      const limit = approved.reduce((t: number, a: any) => t + Number(a.estimate), 0);
+      const paid = await db.receivablePayment.aggregate({ where: { domesticCaseId: caseId, category: 'Refund paid', ...(excludeId ? { id: { not: excludeId } } : {}) }, _sum: { amount: true } });
+      const already = Number(paid._sum.amount ?? 0);
+      if (already + x.amount > limit + 0.001) throw fieldError('amount', `Refunds paid would exceed the approved amount (QAR ${limit.toFixed(2)}; already paid QAR ${already.toFixed(2)}).`);
+    }
+  }
   const acct = await db.domesticAccount.findUnique({ where: { caseId } });
   if (x.direction === 'Incoming' && !acct) throw conflict('Record the sponsor’s fee agreement first so the balance can be calculated.', { caseId: 'No fee agreement' });
 }
@@ -471,7 +483,7 @@ r.put('/:id/payments/:pid', async (req, res) => {
   assertActive(c); // an archived case's money record is frozen, like new payments (restore the case first)
   const x = parse(paymentBody, req.body);
   const u = await prisma.$transaction(async (tx) => {
-    await checkPayment(tx, c.id, x);
+    await checkPayment(tx, c.id, x, p.id);
     const amount = money(x.amount);
     // a correction that turns it into an Incoming payment gets a receipt number (the existing number is always kept)
     const receiptNo = x.direction === 'Incoming' && !p.receiptNo ? await nextCode(tx, req.ws, 'receipt', 'RC', (k) => tx.receivablePayment.findFirst({ where: { workspace: req.ws, receiptNo: k } })) : undefined;

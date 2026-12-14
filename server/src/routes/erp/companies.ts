@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../db';
 import { isErpAdmin } from '../../lib/auth';
 import { parse, reqStr, optStr, optEmail, optDate, reqInt, optId, defined } from '../../lib/validate';
-import { intId, paging, paged, sendCsv, norm } from '../../lib/http';
+import { intId, paging, paged, sendCsv, norm, sortOrder, wantsPage } from '../../lib/http';
 import { dateOnly, localDate, iso } from '../../lib/dates';
 import { conflict, notFound, forbidden, badRequest } from '../../lib/errors';
 import { audit } from '../../services/audit';
@@ -24,7 +24,8 @@ r.get('/', async (req, res) => {
     const all = await prisma.client.findMany({ where, select, orderBy: { name: 'asc' }, take: 20000 });
     return sendCsv(res, `companies-${localDate()}.csv`, [['ID', 'Company', 'Sector', 'City', 'Phone', 'E-mail', 'Stage', 'Orders', 'Candidates'], ...all.map((c) => [c.id, c.name, c.industry || c.sector, c.city, c.phone, c.email, c.stage, c._count.orders, c._count.candidates])]);
   }
-  const [items, total] = await Promise.all([prisma.client.findMany({ where, select, orderBy: { name: 'asc' }, skip: p.skip, take: p.take }), prisma.client.count({ where })]);
+  const orderBy = sortOrder(req.query, { name: (d) => ({ name: d }), city: (d) => ({ city: d }), stage: (d) => ({ stage: d }), sector: (d) => ({ industry: d }), orders: (d) => ({ orders: { _count: d } }), candidates: (d) => ({ candidates: { _count: d } }) }, [{ name: 'asc' }, { id: 'asc' }]);
+  const [items, total] = await Promise.all([prisma.client.findMany({ where, select, orderBy, skip: p.skip, take: p.take }), prisma.client.count({ where })]);
   res.json(paged(items, total, p));
 });
 r.get('/lookup', async (req, res) => {

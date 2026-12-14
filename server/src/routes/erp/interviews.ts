@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../db';
 import { isErpAdmin, hasFinance, assertAppUser } from '../../lib/auth';
 import { parse, reqStr, optStr, optNum, optDate, optId, reqInt, time, defined } from '../../lib/validate';
-import { intId, sendCsv } from '../../lib/http';
+import { intId, sendCsv, sortOrder, wantsPage, paging, paged } from '../../lib/http';
 import { dateOnly, localDate, iso } from '../../lib/dates';
 import { notFound, forbidden, badRequest } from '../../lib/errors';
 import { audit } from '../../services/audit';
@@ -24,9 +24,18 @@ export const INTERVIEW_MONEY_FIELDS = ['travelCost', 'otherExpenses'] as const;
 export const strip = (i: any, fin: boolean) => { if (!fin && i) for (const k of INTERVIEW_MONEY_FIELDS) delete i[k]; return i; };
 
 r.get('/', async (req, res) => {
-  const q = parse(z.object({ type: optStr(10), orderId: optId(), from: optDate(), to: optDate() }), req.query);
-  const where: any = { workspace: req.ws, type: q.type ?? undefined, orderId: q.orderId ?? undefined, date: { gte: q.from ? dateOnly(q.from) : undefined, lte: q.to ? dateOnly(q.to) : undefined } };
-  const items = await prisma.interview.findMany({ where, include, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 500 });
+  const q = parse(z.object({ type: optStr(10), orderId: optId(), from: optDate(), to: optDate(), q: optStr(100), status: optStr(20) }), req.query);
+  const where: any = { workspace: req.ws, type: q.type ?? undefined, orderId: q.orderId ?? undefined, status: q.status ?? undefined, date: { gte: q.from ? dateOnly(q.from) : undefined, lte: q.to ? dateOnly(q.to) : undefined } };
+  // Search: company, order, trade, interviewer, platform / city, or a candidate on the interview (name or code).
+  if (q.q) where.OR = [{ client: { name: { contains: q.q } } }, { order: { code: { contains: q.q } } }, { order: { trade: { contains: q.q } } }, { interviewer: { contains: q.q } }, { platform: { contains: q.q } }, { city: { contains: q.q } },
+    { entries: { some: { candidate: { OR: [{ name: { contains: q.q } }, { code: { contains: q.q } }] } } } }];
+  const orderBy = sortOrder(req.query, { date: (d) => ({ date: d }), company: (d) => ({ client: { name: d } }), order: (d) => ({ order: { code: d } }), type: (d) => ({ type: d }), status: (d) => ({ status: d }), candidates: (d) => ({ entries: { _count: d } }) }, [{ date: 'desc' }, { id: 'desc' }]);
+  if (wantsPage(req.query) && req.query.format !== 'csv') {
+    const p = paging(req.query);
+    const [rows, total] = await Promise.all([prisma.interview.findMany({ where, include, orderBy, skip: p.skip, take: p.take }), prisma.interview.count({ where })]);
+    return res.json(paged(rows.map((i) => strip(i, hasFinance(req.user))), total, p));
+  }
+  const items = await prisma.interview.findMany({ where, include, orderBy, take: 500 });
   if (req.query.format === 'csv') return sendCsv(res, `interviews-${localDate()}.csv`, [['ID', 'Type', 'Date', 'Time', 'Company', 'Order', 'Platform / City', 'Interviewer', 'Candidates', 'Selected', 'Status'],
     ...items.map((i) => [i.id, i.type || i.method, iso(i.date), i.time, i.client.name, i.order?.code, i.type === 'ONLINE' ? i.platform : i.city, i.interviewer, i.entries.length, i.entries.filter((e) => e.decision === 'Selected').length, i.status])]);
   res.json(items.map((i) => strip(i, hasFinance(req.user))));

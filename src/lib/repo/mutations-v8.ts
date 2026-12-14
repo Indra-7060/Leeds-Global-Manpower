@@ -48,6 +48,17 @@ export async function saveDomPayment(a: Actor, input: Record<string, unknown>, i
     const c = await sponsorCase(tx, a, clean.case_id); if (!c) return fail({ case_id: 'Sponsor case not found.' });
     if (clean.direction === 'Outgoing' && clean.category !== 'Refund paid') return fail({ category: 'Outgoing payments are for refunds — choose “Refund paid”.' });
     if (clean.direction === 'Incoming' && clean.category === 'Refund paid') return fail({ category: '“Refund paid” must be an Outgoing payment.' });
+    if (clean.category === 'Refund paid') {
+      // Paid only after the Managing Director approved a refund claim on this case, and never beyond the approved estimates.
+      const approved = await tx.refundClaim.findMany({ where: { caseId: c.id, status: 'Approved' }, select: { estimate: true } });
+      if (!approved.length) return fail({ category: 'A refund can only be recorded after the Managing Director approves a refund claim for this case.' });
+      if (approved.every(r => r.estimate != null)) {
+        const limit = approved.reduce((t, r) => t + Number(r.estimate), 0);
+        const paid = await tx.receivablePayment.aggregate({ where: { domesticCaseId: c.id, category: 'Refund paid', ...(id ? { id: { not: id } } : {}) }, _sum: { amount: true } });
+        const already = Number(paid._sum.amount ?? 0);
+        if (already + money(clean.amount) > limit + 0.001) return fail({ amount: `Refunds paid would exceed the approved amount (QAR ${limit.toFixed(2)}; already paid QAR ${already.toFixed(2)}).` });
+      }
+    }
     const acct = await tx.domesticAccount.findUnique({ where: { caseId: c.id } });
     if (clean.direction === 'Incoming' && !acct) return fail({ case_id: 'Record the sponsor’s fee agreement first (Fee agreement button) so the balance can be calculated.' });
     const data = { direction: clean.direction, category: clean.category, date: d(clean.date)!, amount: money(clean.amount), currency: 'QAR', account: clean.account, reference: clean.reference, note: clean.note };

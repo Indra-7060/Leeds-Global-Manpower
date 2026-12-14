@@ -40,3 +40,10 @@ export function monthRange(ym: string) {
   const [y, m] = ym.split('-').map(Number);
   return { from: new Date(Date.UTC(y, m - 1, 1)), to: new Date(Date.UTC(y, m, 0)) };
 }
+
+/** 'YYYY-MM-DD HH:MM' of an instant in the business time zone (Asia/Qatar), for CSV exports. */
+export function qatarStamp(d: Date | null | undefined): string {
+  if (!d) return '';
+  const t = new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+  return `${localDate(d)} ${t}`;
+}

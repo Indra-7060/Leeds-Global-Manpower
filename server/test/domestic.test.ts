@@ -161,8 +161,17 @@ describe('finance: fee agreement, payments, balance (erp.finance only)', () => {
     expect((await admin.post(`/domestic/${c.id}/payments`, { date: '2026-06-10', amount: 10, direction: 'Incoming', category: 'Refund paid' })).status).toBe(400);
     expect((await admin.post(`/domestic/${c.id}/payments`, { date: '2026-06-10', amount: 0 })).status).toBe(400);
     expect((await admin.post(`/domestic/${c.id}/payments`, { date: '2026-06-10', amount: 5, account: 'Swiss bank' })).status).toBe(400);
-    const out = await admin.post(`/domestic/${c.id}/payments`, { date: '2026-06-11', amount: 200, direction: 'Outgoing', category: 'Refund paid' });
+    // a refund is paid only after the Managing Director approved a refund claim, and never above the approved estimates
+    const refund = (amount: number) => admin.post(`/domestic/${c.id}/payments`, { date: '2026-06-11', amount, direction: 'Outgoing', category: 'Refund paid' });
+    const noClaim = await refund(200);
+    expect(noClaim.status).toBe(409); expect(noClaim.body.error.message).toMatch(/after the Managing Director approves a refund claim/);
+    const { workspace } = (await prisma.domesticCase.findUniqueOrThrow({ where: { id: c.id } }));
+    await prisma.refundClaim.create({ data: { workspace, code: `RF-T${Date.now()}`, caseId: c.id, monthsServed: 1, reason: 'Worker absconds', evidence: 'test', feePaid: 7000, estimate: 250, status: 'Approved' } });
+    const tooMuch = await refund(300);
+    expect(tooMuch.status).toBe(400); expect(tooMuch.body.error.details.amount).toMatch(/exceed the approved amount \(QAR 250\.00/);
+    const out = await refund(200);
     expect(out.status).toBe(201); expect(out.body.receiptNo).toBe('');
+    expect((await refund(60)).status).toBe(400); // 200 already paid + 60 > 250 approved
     const d = (await md.get(`/domestic/${c.id}`)).body;
     expect(d.balance).toEqual({ received: 7000, refunded: 200, balance: 5500, overpaid: 0 }); // refunds paid never reduce what is owed
     expect(d.payments).toHaveLength(3);

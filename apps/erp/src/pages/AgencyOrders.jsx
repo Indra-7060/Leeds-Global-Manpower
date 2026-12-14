@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Button, DataTable, ErrorBox, Input, Modal, PageHeader, Select, Tabs, Textarea, fmtDate, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { Button, Card, CardBody, DataTable, ErrorBox, Input, Modal, PageHeader, Pager, Select, Tabs, Textarea, fmtDate, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { AoBadge, Lookup, clean, money, orderLabel, searchOrders } from '../components/common';
 
@@ -8,31 +8,43 @@ import { AoBadge, Lookup, clean, money, orderLabel, searchOrders } from '../comp
 export default function AgencyOrders() {
   const nav = useNavigate(); const toast = useToast(); const [sp, setSp] = useSearchParams();
   const [status, setStatus] = useState('');
-  const rows = useLoad(() => api.get(`/finance/agency-orders${status ? `?status=${status}` : ''}`), [status]);
+  const [f, setF] = useState({ q: '', sort: '', page: 1 });
+  const agencyId = sp.get('agencyId') || '';
+  // the whole filtered list is loaded so the totals cover every matching order; the table shows it 25 rows at a time
+  const qs = new URLSearchParams(Object.entries({ status, agencyId, q: f.q, sort: f.sort }).filter(([, v]) => v)).toString();
+  const rows = useLoad(() => api.get(`/finance/agency-orders?${qs}`), [qs]);
+  const agencies = useLoad(() => api.get('/agencies'), []);
   useRealtime(['finance:changed'], rows.reload);
   const adding = sp.has('new');
-  const totals = (rows.data || []).filter((a) => a.status !== 'CANCELLED').reduce((t, a) => ({ total: t.total + a.total, paid: t.paid + a.paid, balance: t.balance + a.balance }), { total: 0, paid: 0, balance: 0 });
+  const keep = (extra) => setSp({ ...(agencyId ? { agencyId } : {}), ...extra });
+  const PAGE = 25; const all = rows.data || []; const pages = Math.max(1, Math.ceil(all.length / PAGE)); const page = Math.min(f.page, pages);
+  const totals = all.filter((a) => a.status !== 'CANCELLED').reduce((t, a) => ({ total: t.total + a.total, paid: t.paid + a.paid, balance: t.balance + a.balance }), { total: 0, paid: 0, balance: 0 });
   return (
     <>
       <PageHeader title="Agency orders & payments" subtitle="Step 6 · Quantity × fee per head + other charges. Payments go into the finance ledger; wrong payments are cancelled, never deleted."
-        actions={<><Button onClick={() => setSp({ new: '' })}>+ Agency order</Button><Button safe variant="secondary" onClick={() => api.download('/finance/agency-orders?format=csv').catch(toast.error)}>Export CSV</Button></>} />
+        actions={<><Button onClick={() => keep({ new: '' })}>+ Agency order</Button><Button safe variant="secondary" onClick={() => api.download(`/finance/agency-orders?${qs ? qs + '&' : ''}format=csv`).catch(toast.error)}>Export CSV</Button></>} />
       <div className="mb-4 grid grid-cols-3 gap-3 text-center">
         {[['Total', totals.total], ['Paid', totals.paid], ['Balance due', totals.balance]].map(([l, v]) => <div key={l} className="rounded-2xl border border-line bg-surface p-3"><div className="text-xs font-semibold uppercase text-muted">{l}</div><div className="text-lg font-bold">{money(v)}</div></div>)}
       </div>
-      <Tabs value={status} onChange={setStatus} tabs={[['', 'All'], ['OPEN', 'Open'], ['PARTLY_PAID', 'Partly paid'], ['PAID', 'Paid'], ['CANCELLED', 'Cancelled']]} />
+      <Card className="mb-4"><CardBody className="grid gap-3 sm:grid-cols-3">
+        <Input label="Search" className="sm:col-span-2" placeholder="Code, agency, order, trade or company" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value, page: 1 })} />
+        <Select label="Agency" placeholder="All agencies" options={(agencies.data || []).map((a) => [String(a.id), a.name])} value={agencyId} onChange={(e) => { setF({ ...f, page: 1 }); setSp(e.target.value ? { agencyId: e.target.value } : {}); }} />
+      </CardBody></Card>
+      <Tabs value={status} onChange={(v) => { setStatus(v); setF({ ...f, page: 1 }); }} tabs={[['', 'All'], ['OPEN', 'Open'], ['PARTLY_PAID', 'Partly paid'], ['PAID', 'Paid'], ['CANCELLED', 'Cancelled']]} />
       <ErrorBox error={rows.error} />
-      <DataTable rows={rows.data || []} onRowClick={(a) => nav(`/agency-orders/${a.id}`)} empty="No agency orders" columns={[
-        { key: 'code', label: 'Code', render: (a) => <b className="text-primary">{a.code}</b> },
-        { key: 'agency', label: 'Agency', render: (a) => a.agency.name },
-        { key: 'order', label: 'Order', render: (a) => a.order ? `${a.order.code} · ${a.order.trade}` : '—' },
+      <DataTable rows={all.slice((page - 1) * PAGE, page * PAGE)} onRowClick={(a) => nav(`/agency-orders/${a.id}`)} empty="No agency orders" sort={f.sort} onSort={(sort) => setF({ ...f, sort, page: 1 })} columns={[
+        { key: 'code', sort: 'code', label: 'Code', render: (a) => <b className="text-primary">{a.code}</b> },
+        { key: 'agency', sort: 'agency', label: 'Agency', render: (a) => a.agency.name },
+        { key: 'order', sort: 'order', label: 'Order', render: (a) => a.order ? `${a.order.code} · ${a.order.trade}` : '—' },
         { key: 'calc', label: 'Qty × fee', hideMobile: true, render: (a) => `${a.quantity} × ${money(a.feePerHead)}` },
-        { key: 'total', label: 'Total', align: 'right', render: (a) => money(a.total) },
-        { key: 'paid', label: 'Paid', align: 'right', render: (a) => money(a.paid) },
-        { key: 'balance', label: 'Balance', align: 'right', render: (a) => <b>{money(a.balance)}</b> },
-        { key: 'status', label: 'Status', render: (a) => <AoBadge status={a.status} /> },
-        { key: 'date', label: 'Date', hideMobile: true, render: (a) => fmtDate(a.orderDate) },
+        { key: 'total', sort: 'total', label: 'Total', align: 'right', render: (a) => money(a.total) },
+        { key: 'paid', sort: 'paid', label: 'Paid', align: 'right', render: (a) => money(a.paid) },
+        { key: 'balance', sort: 'balance', label: 'Balance', align: 'right', render: (a) => <b>{money(a.balance)}</b> },
+        { key: 'status', sort: 'status', label: 'Status', render: (a) => <AoBadge status={a.status} /> },
+        { key: 'date', sort: 'date', label: 'Date', hideMobile: true, render: (a) => fmtDate(a.orderDate) },
       ]} />
-      {adding && <AgencyOrderForm orderId={sp.get('new')} onClose={() => setSp({})} onSaved={(a) => { toast(`Agency order ${a.code} created`); nav(`/agency-orders/${a.id}`); }} />}
+      <Pager page={page} pages={pages} total={all.length} onPage={(p) => setF({ ...f, page: p })} />
+      {adding && <AgencyOrderForm orderId={sp.get('new')} onClose={() => keep({})} onSaved={(a) => { toast(`Agency order ${a.code} created`); nav(`/agency-orders/${a.id}`); }} />}
     </>
   );
 }

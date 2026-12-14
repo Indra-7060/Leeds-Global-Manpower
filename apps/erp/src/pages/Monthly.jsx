@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, Card, CardBody, ErrorBox, Input, Loading, Modal, PageHeader, Select, Textarea, fmtDate, fmtDateTime, todayQatar, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { Badge, Button, Card, CardBody, ErrorBox, Input, Loading, Modal, PageHeader, Pager, Select, Textarea, fmtDate, fmtDateTime, todayQatar, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { Lookup, Section, clean, money, orderLabel, searchCompanies, searchOrders } from '../components/common';
 
@@ -13,7 +13,10 @@ export default function Monthly() {
   const [year, setYear] = useState(Number(todayQatar().slice(0, 4)));
   const d = useLoad(() => api.get(`/finance/monthly?year=${year}`), [year]);
   const [month, setMonth] = useState(todayQatar().slice(0, 7));
-  const exp = useLoad(() => api.get(`/finance/expenses?month=${month}`), [month]);
+  const [ef, setEf] = useState({ q: '', sort: '', page: 1 }); // expense search / sort / page
+  const pickMonth = (m) => { setMonth(m); setEf((x) => ({ ...x, page: 1 })); };
+  const expQs = new URLSearchParams(Object.entries({ month, ...ef }).filter(([, v]) => v)).toString();
+  const exp = useLoad(() => api.get(`/finance/expenses?${expQs}`), [expQs]);
   const rec = useLoad(() => api.get(`/finance/receipts?month=${month}`), [month]);
   const reloadAll = () => { d.reload(); exp.reload(); rec.reload(); };
   useRealtime(['finance:changed', 'candidate:changed'], reloadAll);
@@ -31,7 +34,7 @@ export default function Monthly() {
           <table className="w-full min-w-[820px] text-sm">
             <thead><tr className="border-b border-line text-left text-xs uppercase text-muted"><th className="py-2 pr-2">Month</th>{COLS.map(([k, l]) => <th key={k} className="px-2 py-2 text-right">{l}</th>)}</tr></thead>
             <tbody>{d.data.months.map((m, i) => (
-              <tr key={m.month} className="border-b border-line/60 hover:bg-surface-2"><td className="py-2 pr-2 font-semibold"><button className="hover:text-primary" onClick={() => setMonth(m.month)}>{MONTHS[i]}</button></td>
+              <tr key={m.month} className="border-b border-line/60 hover:bg-surface-2"><td className="py-2 pr-2 font-semibold"><button className="hover:text-primary" onClick={() => pickMonth(m.month)}>{MONTHS[i]}</button></td>
                 {COLS.map(([k]) => <td key={k} className={`px-2 py-2 text-right tabular-nums ${k === 'totalCost' ? 'font-semibold' : ''} ${k === 'revenueEarned' && m[k] ? 'text-ok' : ''}`}>{m[k] ? n(m[k]) : <span className="text-muted">–</span>}</td>)}</tr>))}</tbody>
             <tfoot><tr className="font-bold"><td className="py-2 pr-2">Total</td>{COLS.map(([k]) => <td key={k} className="px-2 py-2 text-right tabular-nums">{k === 'deployed' ? '' : n(d.data.totals[k])}</td>)}</tr></tfoot>
           </table>
@@ -39,13 +42,19 @@ export default function Monthly() {
         </CardBody></Card>
       )}
       <div className="no-print mt-4 grid gap-4 lg:grid-cols-2">
-        <Section title={`Received from clients · ${month}`} actions={<><Input aria-label="Month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} /><Button size="sm" onClick={() => setForm({ kind: 'receipt' })}>+ Receipt</Button></>}>
+        <Section title={`Received from clients · ${month}`} actions={<><Input aria-label="Month" type="month" value={month} onChange={(e) => pickMonth(e.target.value)} /><Button size="sm" onClick={() => setForm({ kind: 'receipt' })}>+ Receipt</Button></>}>
           <ErrorBox error={rec.error} />
           <EntryList rows={rec.data} empty="No payments received this month" onOpen={(e) => setForm({ kind: 'receipt', entry: e })} />
         </Section>
         <Section title={`Other expenses · ${month}`} actions={<Button size="sm" onClick={() => setForm({ kind: 'expense' })}>+ Expense</Button>}>
+          <div className="mb-3 grid gap-2 sm:grid-cols-3">
+            <Input label="Search expenses" className="sm:col-span-2" placeholder="Paid to, category, order, ref or note" value={ef.q} onChange={(e) => setEf({ ...ef, q: e.target.value, page: 1 })} />
+            <Select label="Sort by" options={[['', 'Newest first'], ['date', 'Oldest first'], ['-amount', 'Largest amount'], ['amount', 'Smallest amount'], ['category', 'Category'], ['party', 'Paid to']]} value={ef.sort} onChange={(e) => setEf({ ...ef, sort: e.target.value, page: 1 })} />
+          </div>
           <ErrorBox error={exp.error} />
-          <EntryList rows={exp.data} empty="No expenses this month (agency payments are recorded on agency orders)." onOpen={(e) => setForm({ kind: 'expense', entry: e })} />
+          <EntryList rows={exp.data?.items} empty={ef.q ? 'No expenses match' : 'No expenses this month (agency payments are recorded on agency orders).'} onOpen={(e) => setForm({ kind: 'expense', entry: e })} />
+          {exp.data?.total > 0 && <div className="mt-2 text-right text-sm text-muted">Total (not cancelled): <b className="tabular-nums text-ink">{money(exp.data.totalAmount)}</b></div>}
+          <Pager page={exp.data?.page} pages={exp.data?.pages} total={exp.data?.total} onPage={(page) => setEf({ ...ef, page })} />
         </Section>
       </div>
       {form && <EntryForm kind={form.kind} entry={form.entry} onClose={() => setForm(null)} onCancel={() => { setCancel(form); setForm(null); }} onSaved={() => saved(form.entry ? `${form.kind === 'receipt' ? 'Receipt' : 'Expense'} updated` : form.kind === 'receipt' ? 'Receipt recorded' : 'Expense added')} />}

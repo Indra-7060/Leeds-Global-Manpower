@@ -8,6 +8,8 @@ import { dateOnly, iso, localDate, addDaysStr } from '../../lib/dates';
 import { notFound, forbidden, badRequest, conflict } from '../../lib/errors';
 import { audit } from '../../services/audit';
 import { emitApp } from '../../services/sockets';
+import { currentStep, stageFromProcess, syncStage } from '../../services/process';
+import type { Tx } from '../../db';
 import {
   ALERTS, DEPARTURE_ALERT_DAYS, TICKET_BY, TICKET_STEPS, TRAVEL_STAGES, alertsFor, canonicalStep, canonicalTicketBy, nextStep, type AlertId,
 } from '../../services/travel';
@@ -18,8 +20,8 @@ import { norm } from '../../../../src/lib/util';
  * Tickets & arrival coordination — AIR tickets, flights and arrivals (V4 "7 · Ticket & travel" / "8 · Arrival"; Next.js /tickets).
  * One travel record per candidate (travel_records). The flight / departure date lives on the candidate (Candidate.flightDate),
  * exactly as the Next.js saveTicket writes it (src/lib/repo/mutations-more.ts:88) and as PUT /candidates/:id/process copies
- * the tracker's ticket date into it. The nine-step tracker (candidate_process) is shown read-only here: which record is the
- * master for ticket / arrival status is client question TK2.
+ * the tracker's ticket date into it. Saving or advancing a travel record moves the nine-step tracker's Ticket / Arrival steps
+ * and the candidate stage forward in the same transaction (syncTracker). The tracker can still be edited directly.
  */
 const r = Router();
 r.use(requirePerm('erp.access'));
@@ -167,6 +169,40 @@ const travelBody = z.object({
 });
 const LABELS: Record<string, string> = { ticketBy: 'ticket by', airline: 'airline', flightNo: 'flight no', flight: 'flight details', pnr: 'PNR', route: 'route', departureDate: 'flight date', arrivalDate: 'arrival date', driverName: 'driver name', driverPhone: 'driver phone', step: 'status' };
 
+
+/**
+ * Keeps the nine-step tracker (candidate_process) and the candidate stage in step with the travel record, in the same
+ * transaction. Forward only: a DONE step is never reopened and the stage never moves back (syncStage).
+ *  • Request Booking → Ticket in progress · Flight Details Shared / Arrival Notice → Ticket done (ticket date = flight date)
+ *  • Arrival Notice → Arrival in progress · an arrival date on or before today → Arrival done (arrival date copied)
+ */
+async function syncTracker(tx: Tx, req: Request, candidateId: number, t: { step: string; departureDate: Date | null; arrivalDate: Date | null }) {
+  const c = await tx.candidate.findUniqueOrThrow({ where: { id: candidateId }, include: { process: true } });
+  if (c.status === 'Rejected') return null;
+  const p: any = c.process ?? {};
+  const rank = TICKET_STEPS.findIndex((s) => norm(s) === norm(t.step));
+  const data: Record<string, any> = {};
+  const raise = (key: 'ticketStatus' | 'arrivalStatus', to: 'IN_PROGRESS' | 'DONE') => {
+    if (p[key] === 'DONE' || p[key] === to) return;
+    data[key] = to;
+  };
+  const flight = t.departureDate ?? c.flightDate;
+  if (flight && iso(p.ticketDate) !== iso(flight)) data.ticketDate = dateOnly(flight);
+  if (rank >= 1) raise('ticketStatus', 'IN_PROGRESS');
+  if (rank >= 2) raise('ticketStatus', 'DONE');
+  if (rank >= 3) raise('arrivalStatus', 'IN_PROGRESS');
+  if (t.arrivalDate) {
+    if (iso(p.arrivalDate) !== iso(t.arrivalDate)) data.arrivalDate = dateOnly(t.arrivalDate);
+    if (iso(t.arrivalDate) <= localDate()) { raise('ticketStatus', 'DONE'); raise('arrivalStatus', 'DONE'); }
+  }
+  if (!Object.keys(data).length) return { stage: c.status, changed: [] as string[] };
+  let pr = await tx.candidateProcess.upsert({ where: { candidateId: c.id }, create: { workspace: c.workspace, candidateId: c.id, ...data }, update: data });
+  pr = await tx.candidateProcess.update({ where: { id: pr.id }, data: { currentStep: currentStep(pr) } });
+  const stage = await syncStage(tx, c, stageFromProcess(pr), req.user.role, req.user.id, 'Tickets & arrivals');
+  await audit(req, 'PROCESS_UPDATED', 'candidates', c.id, `Process of ${c.code} updated from the travel record (${pr.currentStep}${stage !== c.status ? `; stage ${c.status} → ${stage}` : ''})`, { code: c.code, tx });
+  return { stage, changed: Object.keys(data) };
+}
+
 async function save(req: Request, mode: 'create' | 'upsert') {
   const x = parse(travelBody, req.body);
   const errors: Record<string, string> = {};
@@ -207,7 +243,8 @@ async function save(req: Request, mode: 'create' | 'upsert') {
     if (existing && x.departureDate !== undefined && !same(c.flightDate, dateOnly(x.departureDate)) && !changed.includes('departureDate')) changed.push('departureDate');
     const text = `Travel record for ${c.code} ${existing ? 'updated' : 'added'} (${t.step})${changed.length ? ` · changed: ${changed.map((k) => LABELS[k] ?? k).join(', ')}` : ''}`;
     await audit(req, existing ? 'TRAVEL_UPDATED' : 'TRAVEL_CREATED', ENTITY, t.id, text, { code: c.code, client: c.client.name, tx });
-    return { travel: t, created: !existing, code: c.code };
+    const tracker = await syncTracker(tx, req, c.id, t);
+    return { travel: t, created: !existing, code: c.code, tracker };
   });
   emitApp('ERP', 'tickets:changed', { id: c0.id });
   emitApp('ERP', 'candidate:changed', { id: c0.id });
@@ -230,11 +267,12 @@ r.post('/candidates/:id/travel/advance', async (req, res) => {
     if (i < 0 || i >= TICKET_STEPS.length - 1) throw conflict('Already at the last step.');
     const u = await tx.travelRecord.update({ where: { id: cur.id }, data: { step: TICKET_STEPS[i + 1], updatedAt: new Date() } });
     await audit(req, 'TRAVEL_ADVANCED', ENTITY, cur.id, `${c0.code}: ${TICKET_STEPS[i]} → ${TICKET_STEPS[i + 1]}`, { code: c0.code, client: c0.client.name, tx });
-    return u;
+    const tracker = await syncTracker(tx, req, c0.id, u);
+    return { u, tracker };
   });
   emitApp('ERP', 'tickets:changed', { id: c0.id });
   emitApp('ERP', 'candidate:changed', { id: c0.id });
-  res.json({ travel: out, nextStep: nextStep(out.step) });
+  res.json({ travel: out.u, nextStep: nextStep(out.u.step), tracker: out.tracker });
 });
 
 /** Delete (administrators only). The candidate, its flight date and its ticket documents are kept. */

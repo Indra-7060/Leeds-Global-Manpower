@@ -4,7 +4,7 @@ import { prisma } from '../../db';
 import { isErpAdmin, hasFinance } from '../../lib/auth';
 import { PROCESS_STEPS, STEP_STATUSES, CANDIDATE_DOC_CATEGORIES, REQUIRED_DOCS } from '../../lib/constants';
 import { parse, reqStr, optStr, optEmail, optDate, nullDate, optId, reqInt, defined } from '../../lib/validate';
-import { intId, paging, paged, sendCsv } from '../../lib/http';
+import { intId, paging, paged, sendCsv, sortOrder, wantsPage } from '../../lib/http';
 import { dateOnly, localDate, iso, today, addDaysStr } from '../../lib/dates';
 import { notFound, forbidden, badRequest, conflict } from '../../lib/errors';
 import { C } from '../../../../src/lib/config';
@@ -30,7 +30,8 @@ r.get('/', async (req, res) => {
     return sendCsv(res, `candidates-${localDate()}.csv`, [['Code', 'Name', 'Passport', 'Company', 'Order', 'Trade', 'Country', 'Agency', 'Stage', ...PROCESS_STEPS.map((s) => s.label), 'Current step'],
       ...all.map((c) => [c.code, c.name, c.passport, c.client.name, c.order?.code, c.trade, c.country, c.agency, c.status, ...PROCESS_STEPS.map((s) => { const pr: any = c.process; return pr ? [pr[s.status], iso(pr[s.date])].filter(Boolean).join(' ') : ''; }), c.process?.currentStep])]);
   }
-  const [items, total] = await Promise.all([prisma.candidate.findMany({ where, include, orderBy: { createdAt: 'desc' }, skip: p.skip, take: p.take }), prisma.candidate.count({ where })]);
+  const orderBy = sortOrder(req.query, { name: (d) => ({ name: d }), code: (d) => ({ id: d }), company: (d) => ({ client: { name: d } }), country: (d) => ({ country: d }), stage: (d) => ({ status: d }), progress: (d) => ({ process: { currentStep: d } }), docs: (d) => ({ documents: { _count: d } }) }, [{ createdAt: 'desc' }, { id: 'desc' }]);
+  const [items, total] = await Promise.all([prisma.candidate.findMany({ where, include, orderBy, skip: p.skip, take: p.take }), prisma.candidate.count({ where })]);
   res.json(paged(items, total, p));
 });
 r.get('/meta', (_req, res) => res.json({ steps: PROCESS_STEPS, stepStatuses: STEP_STATUSES, stages: C.stages, docCategories: CANDIDATE_DOC_CATEGORIES, requiredDocs: REQUIRED_DOCS, countries: C.countries }));

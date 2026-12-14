@@ -216,6 +216,7 @@ describe('Low items (server)', () => {
     expect(s0.enquiries).toBe(await prisma.domesticCase.count({ where: { workspace: ws, archivedAt: null, status: 'Customer Enquiry' } }));
     const c = (await team.post('/domestic', { customer: `${R} Sponsor ${uid()}`, category: 'Housemaid', origin: 'Philippines' })).body;
     expect((await md.put(`/domestic/${c.id}/account`, { agreedFee: 10000 })).status).toBe(200);
+    await prisma.refundClaim.create({ data: { workspace: ws, code: `RF-T${uid()}`, caseId: c.id, monthsServed: 1, reason: 'Worker absconds', evidence: 'test', feePaid: 100, estimate: 100, status: 'Approved' } }); // refunds need an approved claim
     const out = (await md.post(`/domestic/${c.id}/payments`, { date: '2026-06-01', amount: 100, direction: 'Outgoing', category: 'Refund paid' })).body;
     expect(out.receiptNo).toBe('');
     const fixed = await md.put(`/domestic/${c.id}/payments/${out.id}`, { date: '2026-06-01', amount: 100, direction: 'Incoming', category: 'Advance' });

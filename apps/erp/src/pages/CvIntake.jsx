@@ -7,7 +7,7 @@ import { CountrySelect, Lookup, clean, orderLabel, searchOrders } from '../compo
 /** Step 4 — CVs arrive by e-mail (.eml/.mbox upload or IMAP sync) or direct upload; details are extracted for review. */
 export default function CvIntake() {
   const toast = useToast();
-  const [q, setQ] = useState({ status: 'Needs review', q: '', page: 1 });
+  const [q, setQ] = useState({ status: 'Needs review', q: '', sort: '', page: 1 });
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
   const rows = useLoad(() => api.get(`/cv/intake?${qs}`), [qs]);
   const mailbox = useLoad(() => api.get('/cv/mailbox'), []);
@@ -41,13 +41,13 @@ export default function CvIntake() {
       <Tabs value={q.status} onChange={(status) => setQ({ ...q, status, page: 1 })} tabs={[['Needs review', 'To review'], ['Reviewed', 'Reviewed'], ['Candidate created', 'Candidate created'], ['Ignored', 'Ignored'], ['', 'All']]} />
       <Card className="mb-4"><CardBody><Input label="Search" placeholder="Name, passport, file or sender" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} /></CardBody></Card>
       <ErrorBox error={rows.error} />
-      <DataTable rows={rows.data?.items || []} onRowClick={setOpen} empty="No CVs here" columns={[
-        { key: 'fullName', label: 'Name', render: (i) => <span><b>{i.fullName || '(no name found)'}</b><div className="text-xs text-muted">{i.filename}</div></span> },
+      <DataTable rows={rows.data?.items || []} onRowClick={setOpen} empty="No CVs here" sort={q.sort} onSort={(sort) => setQ({ ...q, sort, page: 1 })} columns={[
+        { key: 'fullName', label: 'Name', sort: 'name', render: (i) => <span><b>{i.fullName || '(no name found)'}</b><div className="text-xs text-muted">{i.filename}</div></span> },
         { key: 'passportNo', label: 'Passport', render: (i) => i.passportNo || '—' },
         { key: 'position', label: 'Trade', hideMobile: true, render: (i) => i.position || '—' },
-        { key: 'from', label: 'From', hideMobile: true, render: (i) => i.emailFrom || i.source },
-        { key: 'receivedAt', label: 'Received', render: (i) => fmtDateTime(i.receivedAt) },
-        { key: 'status', label: 'Status', render: (i) => i.candidates?.[0] ? <Link onClick={(e) => e.stopPropagation()} to={`/candidates/${i.candidates[0].id}`}><Badge tone="green">{i.candidates[0].code}</Badge></Link> : <Badge tone={i.status === 'Needs review' ? 'amber' : 'gray'}>{i.status}</Badge> },
+        { key: 'from', label: 'From', sort: 'from', hideMobile: true, render: (i) => i.emailFrom || i.source },
+        { key: 'receivedAt', label: 'Received', sort: 'received', render: (i) => fmtDateTime(i.receivedAt) },
+        { key: 'status', label: 'Status', sort: 'status', render: (i) => i.candidates?.[0] ? <Link onClick={(e) => e.stopPropagation()} to={`/candidates/${i.candidates[0].id}`}><Badge tone="green">{i.candidates[0].code}</Badge></Link> : <Badge tone={i.status === 'Needs review' ? 'amber' : 'gray'}>{i.status}</Badge> },
       ]} />
       <Pager page={rows.data?.page} pages={rows.data?.pages} total={rows.data?.total} onPage={(page) => setQ({ ...q, page })} />
       {manual && <ManualCv onClose={() => setManual(false)} onSaved={(it) => { setManual(false); toast(`CV for ${it.fullName} added – choose an order to create the candidate`); setQ({ ...q, status: 'Reviewed', q: '', page: 1 }); setOpen(it); }} />}

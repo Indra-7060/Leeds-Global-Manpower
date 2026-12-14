@@ -1,9 +1,10 @@
+import { agencyBalances, balanceKey } from '../../services/agencyBalances';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { isErpAdmin, hasFinance } from '../../lib/auth';
 import { parse, reqStr, optStr, optNum, optDate, optId, reqInt, defined } from '../../lib/validate';
-import { intId, paging, paged, sendCsv, norm } from '../../lib/http';
+import { intId, paging, paged, sendCsv, norm, sortOrder, wantsPage } from '../../lib/http';
 import { dateOnly, localDate, iso } from '../../lib/dates';
 import { conflict, notFound, forbidden, badRequest } from '../../lib/errors';
 import { C } from '../../../../src/lib/config';
@@ -41,7 +42,8 @@ r.get('/', async (req, res) => {
     return sendCsv(res, `orders-${localDate()}.csv`, [['Order', 'Date', 'Company', 'Trade', 'Qty', 'Source country', 'Work country', 'Status', 'Agency', 'Interview mode', 'Candidates', 'Marketing lead'],
       ...all.map((o) => [o.code, iso(o.orderDate || o.createdAt), o.client.name, o.trade, o.qty, o.country, o.workCountry, o.status, o.agencyRef?.name || o.agency, o.interviewMode, o._count.candidates, o.lead?.code])]);
   }
-  const [items, total] = await Promise.all([prisma.order.findMany({ where, include, orderBy: { createdAt: 'desc' }, skip: p.skip, take: p.take }), prisma.order.count({ where })]);
+  const orderBy = sortOrder(req.query, { code: (d) => ({ id: d }), date: (d) => ({ orderDate: d }), company: (d) => ({ client: { name: d } }), trade: (d) => ({ trade: d }), qty: (d) => ({ qty: d }), status: (d) => ({ status: d }), candidates: (d) => ({ candidates: { _count: d } }) }, [{ createdAt: 'desc' }, { id: 'desc' }]);
+  const [items, total] = await Promise.all([prisma.order.findMany({ where, include, orderBy, skip: p.skip, take: p.take }), prisma.order.count({ where })]);
   res.json(paged(items.map((o) => hideMoney(o, hasFinance(req.user))), total, p));
 });
 r.get('/meta', (_req, res) => res.json({ statuses: C.orderStatuses, countries: C.countries }));
@@ -123,7 +125,27 @@ r.delete('/:id', async (req, res) => {
 /** Overseas agencies register (existing agencies table). */
 export const agencies = Router();
 const agencyBody = z.object({ name: reqStr(190), country: optStr(60), contact: optStr(190), phone: optStr(40), email: optStr(190), notes: optStr(2000) });
-agencies.get('/', async (req, res) => res.json(await prisma.agency.findMany({ where: { workspace: req.ws, ...archiveFilter(req.query.archived) }, orderBy: { name: 'asc' }, include: { _count: { select: { orders: true, agencyOrders: true } } } })));
+/**
+ * Agency register. ?q= searches name, country, contact, phone and e-mail. With finance access each agency carries its balance
+ * (agency orders minus payments, per currency). ?sort= name | country | orders | balance; ?page= returns a page (plain array otherwise,
+ * as the order and agency-order dropdowns expect).
+ */
+agencies.get('/', async (req, res) => {
+  const q = parse(z.object({ q: optStr(100) }), req.query);
+  const where: any = { workspace: req.ws, ...archiveFilter(req.query.archived) };
+  if (q.q) where.OR = [{ name: { contains: q.q } }, { country: { contains: q.q } }, { contact: { contains: q.q } }, { phone: { contains: q.q } }, { email: { contains: q.q } }];
+  const list = await prisma.agency.findMany({ where, orderBy: { name: 'asc' }, include: { _count: { select: { orders: true, agencyOrders: true } } } });
+  const money = hasFinance(req.user);
+  const bal = money ? await agencyBalances(req.ws, list.map((a) => a.id)) : new Map();
+  let items: any[] = list.map((a) => (money ? { ...a, balance: bal.get(a.id) ?? { agencyId: a.id, orders: 0, openOrders: 0, byCurrency: [], lastPaymentDate: null } } : a));
+  const raw = typeof req.query.sort === 'string' ? req.query.sort : '';
+  const desc = raw.startsWith('-'), key = desc ? raw.slice(1) : raw;
+  const val: Record<string, (a: any) => any> = { name: (a) => a.name.toLowerCase(), country: (a) => (a.country || '').toLowerCase(), orders: (a) => a._count.agencyOrders, ...(money ? { balance: (a: any) => balanceKey(a.balance) } : {}) };
+  if (val[key]) items = [...items].sort((a, b) => { const x = val[key](a), y = val[key](b); return (x < y ? -1 : x > y ? 1 : 0) * (desc ? -1 : 1) || a.name.localeCompare(b.name); });
+  if (!wantsPage(req.query)) return res.json(items);
+  const p = paging(req.query);
+  res.json(paged(items.slice(p.skip, p.skip + p.take), items.length, p));
+});
 agencies.post('/', async (req, res) => {
   const x = parse(agencyBody, req.body);
   const nameKey = norm(x.name);

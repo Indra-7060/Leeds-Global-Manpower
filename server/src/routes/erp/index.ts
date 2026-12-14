@@ -20,6 +20,7 @@ import demandLetters from './demandLetters';
 import tickets from './tickets';
 import tasks from './tasks';
 import serviceFees from './serviceFees';
+import reports from './reports';
 
 /** /api/erp — Recruitment ERP website (modules in the client's workflow order). */
 const r = Router();
@@ -51,4 +52,8 @@ r.use('/demand-letters', mod('demands'), demandLetters);
 r.use('/tickets', mod('tickets'), tickets);
 r.use('/tasks', mod('tasks'), tasks);
 r.use('/service-fees', mod('service_fees'), serviceFees);
+// Reports: the pipeline follows the candidates module, the money reports the finance module (and need finance access).
+r.use('/reports/pipeline', mod('candidates'));
+for (const p of ['/reports/agency-balances', '/reports/revenue-cost']) r.use(p, mod('finance'));
+r.use('/reports', reports);
 export default r;
