@@ -206,3 +206,33 @@ describe('search, sort and paging on the remaining lists', () => {
     expect((await admin.get('/companies?sort=nonsense')).status).toBe(200); // unknown field: default order
   });
 });
+
+describe('Client review 2: visits record the person met; due follow-ups for the pop-up; dashboard shows results', () => {
+  it('check-in saves the person met, the dashboard shows the latest visit, and due follow-ups are listed', async () => {
+    const ci = await exec1.post('/visits/check-in', { company: { name: `${T} Met ${uid()}`, city: 'Doha' }, personMet: 'Mr Ahmed', personMetDesignation: 'HR Manager', personMetPhone: '+974 5000 0000' });
+    expect(ci.status).toBe(201);
+    expect(ci.body).toMatchObject({ personMet: 'Mr Ahmed', personMetDesignation: 'HR Manager', personMetPhone: '+974 5000 0000' });
+    const list = await exec1.get(`/visits?q=${encodeURIComponent('Mr Ahmed')}`);
+    expect(list.body.items.some((v: any) => v.id === ci.body.id)).toBe(true);
+    const co = await exec1.post(`/visits/${ci.body.id}/check-out`, { personMet: 'Mr Ahmed', outcome: 'Interested', followUp: { type: 'DAYS_2', note: 'Call back' } });
+    expect(co.status).toBe(200);
+    const dash = await crmAdmin.get('/insights/dashboard');
+    const mine = dash.body.team.find((e: any) => e.id === exec1.user.id);
+    expect(mine.lastVisit).toMatchObject({ id: ci.body.id, personMet: 'Mr Ahmed', outcome: 'Interested' });
+    expect(dash.body.latestVisits.some((v: any) => v.id === ci.body.id)).toBe(true);
+    // the follow-up is not due yet; make it due and it shows in the pop-up list of its executive only
+    const fu = await prisma.followUp.findFirstOrThrow({ where: { visitId: ci.body.id, status: 'PENDING' } });
+    expect((await exec1.get('/follow-ups?bucket=due&mine=1')).body.some((f: any) => f.id === fu.id)).toBe(false);
+    await prisma.followUp.update({ where: { id: fu.id }, data: { dueAt: new Date(Date.now() - 60_000) } });
+    expect((await exec1.get('/follow-ups?bucket=due&mine=1')).body.some((f: any) => f.id === fu.id)).toBe(true);
+    expect((await exec2.get('/follow-ups?bucket=due&mine=1')).body.some((f: any) => f.id === fu.id)).toBe(false);
+    expect((await crmAdmin.get('/follow-ups?bucket=due&mine=1')).body.some((f: any) => f.id === fu.id)).toBe(false);
+  });
+  it('company detail lists salary and interview type of each order', async () => {
+    const o = await admin.post('/orders', { clientId: company.id, trade: 'Welder', qty: 3, country: 'Nepal', salary: 1800, interviewMode: 'DIRECT' });
+    expect(o.status).toBe(201);
+    const d = await admin.get(`/companies/${company.id}`);
+    expect(d.body.orders.find((x: any) => x.id === o.body.id)).toMatchObject({ interviewMode: 'DIRECT' });
+    expect(Number(d.body.orders.find((x: any) => x.id === o.body.id).salary)).toBe(1800);
+  });
+});

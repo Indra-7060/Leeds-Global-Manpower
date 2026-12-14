@@ -1,7 +1,8 @@
 import { Link, useNavigate } from 'react-router';
-import { Badge, Button, Card, CardBody, Loading, PageHeader, Stat, cx, fmtTime, since, useAuth, useLoad, useRealtime, ErrorBox } from '@lgm/shared';
+import { Badge, Button, Card, CardBody, DataTable, Loading, PageHeader, Stat, cx, fmtDate, fmtDateTime, fmtTime, since, useAuth, useLoad, useRealtime, ErrorBox } from '@lgm/shared';
 import { api } from '../api';
 import { OfficeCard } from './Attendance';
+import { OutcomeBadge } from '../components/common';
 
 export default function Dashboard() {
   const { user, can } = useAuth();
@@ -15,7 +16,7 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader title={`Hello, ${user.name.split(' ')[0]}`} subtitle={data ? `Today · ${new Date(data.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}` : ''}
-        actions={vh ? null : <><Button onClick={() => nav(myOpen ? `/visits/${myOpen.id}/check-out` : '/visits/check-in')}>{myOpen ? 'Check out of visit' : '📍 Check in at a company'}</Button></>} />
+        actions={vh ? null : <><Button onClick={() => nav(myOpen ? `/visits/${myOpen.id}/check-out` : '/visits/check-in')}>{myOpen ? 'Check out of visit' : '+ New company visit'}</Button></>} />
       <ErrorBox error={d.error} />
       {!data ? <Loading /> : (
         <div className="flex flex-col gap-5">
@@ -29,7 +30,7 @@ export default function Dashboard() {
             ) : (
               <Card className="lg:col-span-2"><CardBody className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div><div className="text-lg font-bold">No company visit open</div><div className="text-sm text-muted">Check in when you arrive at a company; check out with the visit report when you leave.</div></div>
-                <div className="flex gap-2"><Button onClick={() => nav('/visits/check-in')}>Check in</Button><Button variant="secondary" onClick={() => nav('/visits/record')}>Record past visit</Button></div>
+                <div className="flex gap-2"><Button onClick={() => nav('/visits/check-in')}>+ New visit</Button><Button variant="secondary" onClick={() => nav('/visits/record')}>+ Add a visit already done</Button></div>
               </CardBody></Card>
             )}
           </div>
@@ -53,10 +54,31 @@ export default function Dashboard() {
                       <div className="flex items-center justify-between gap-2"><b className="truncate">{e.executiveNo ? `#${e.executiveNo} ` : ''}{e.name}</b>{e.placeholder && <Badge tone="gold">Placeholder</Badge>}</div>
                       <div className="text-sm text-muted">{e.atCompany ? `At ${e.atCompany}` : e.office}</div>
                       {!e.placeholder && !vh && <div className="mt-1 text-xs text-ink-2">{e.visitsToday} visit(s) completed today</div>}
+                      {!e.placeholder && !vh && e.lastVisit && (
+                        <Link to={`/visits/${e.lastVisit.id}`} className="mt-2 block rounded-lg bg-surface-2 px-2 py-1.5 text-xs hover:bg-primary-xl">
+                          <span className="text-muted">Last visit {fmtDate(e.lastVisit.date)}:</span> <b>{e.lastVisit.client.name}</b>
+                          {e.lastVisit.personMet && <span className="text-muted"> · met {e.lastVisit.personMet}</span>}
+                          <span className="mt-1 block">{e.lastVisit.status === 'IN_PROGRESS' ? <Badge tone="teal">In progress</Badge> : <OutcomeBadge outcome={e.lastVisit.outcome} />}</span>
+                        </Link>
+                      )}
+                      {!e.placeholder && !vh && !e.lastVisit && <div className="mt-1 text-xs text-muted">No visits yet</div>}
                     </div>
                   </CardBody></Card>
                 ))}
               </div>
+            </section>
+          )}
+          {admin && !vh && data.latestVisits?.length > 0 && (
+            <section>
+              <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">Latest company visits</h2><Link to="/visits" className="text-sm font-semibold text-primary">All visits →</Link></div>
+              <DataTable rows={data.latestVisits} onRowClick={(v) => nav(`/visits/${v.id}`)} columns={[
+                { key: 'date', label: 'Date', render: (v) => fmtDate(v.date) },
+                { key: 'user', label: 'Executive', render: (v) => v.user?.name || '—' },
+                { key: 'client', label: 'Company', render: (v) => <b>{v.client.name}</b> },
+                { key: 'person', label: 'Person met', render: (v) => v.personMet ? <span>{v.personMet}{v.personMetDesignation && <span className="block text-xs text-muted">{v.personMetDesignation}</span>}</span> : '—' },
+                { key: 'result', label: 'Result', render: (v) => v.status === 'IN_PROGRESS' ? <Badge tone="teal">In progress</Badge> : <OutcomeBadge outcome={v.outcome} /> },
+                { key: 'fu', label: 'Next follow-up', hideMobile: true, render: (v) => v.followUps?.[0] ? fmtDateTime(v.followUps[0].dueAt) : '—' },
+              ]} />
             </section>
           )}
           <div className="grid gap-4 lg:grid-cols-2">

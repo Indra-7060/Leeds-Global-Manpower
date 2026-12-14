@@ -18,17 +18,18 @@ const include = { client: { select: { id: true, name: true, city: true, phone: t
 r.get('/types', (_req, res) => res.json(FOLLOW_TYPES));
 /** ?bucket=overdue|today|upcoming|done|all  — executives see their own, admins everyone (or ?userId). */
 r.get('/', async (req, res) => {
-  const q = parse(z.object({ bucket: optStr(10), userId: optId(), clientId: optId() }), req.query);
+  const q = parse(z.object({ bucket: optStr(10), userId: optId(), clientId: optId(), mine: optStr(1) }), req.query);
   const startToday = localToUtc(localDate(), '00:00');
   const startTomorrow = localToUtc(addDaysStr(localDate(), 1), '00:00');
   const where: any = { workspace: req.ws, clientId: q.clientId ?? undefined };
-  if (isCrmAdmin(req.user)) { if (q.userId) where.assignedToId = q.userId; } else where.assignedToId = req.user.id;
+  if (isCrmAdmin(req.user) && !q.mine) { if (q.userId) where.assignedToId = q.userId; } else where.assignedToId = req.user.id;
   const open = { in: ['PENDING', 'SNOOZED'] };
   switch (q.bucket) {
     case 'overdue': Object.assign(where, { status: open, dueAt: { lt: startToday } }); break;
     case 'today': Object.assign(where, { status: open, dueAt: { gte: startToday, lt: startTomorrow } }); break;
     case 'upcoming': Object.assign(where, { status: open, dueAt: { gte: startTomorrow } }); break;
     case 'done': Object.assign(where, { status: { in: ['COMPLETED', 'CANCELLED'] } }); break;
+    case 'due': Object.assign(where, { status: open, dueAt: { lte: new Date() } }); break; // reminder pop-up: everything due by now
     case 'all': break;
     default: Object.assign(where, { status: open });
   }

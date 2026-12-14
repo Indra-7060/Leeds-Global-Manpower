@@ -72,6 +72,7 @@ export function LoginPage({ title, subtitle, accent = 'Marketing CRM', otherSite
         <Card className="w-full max-w-md">
           <CardBody className="p-6 sm:p-8">
             <div className="mb-6 flex items-center gap-3 lg:hidden"><Logo /><div><div className="font-bold">Leads Global</div><div className="text-sm text-muted">{accent}</div></div></div>
+            <AppSwitch current={accent} />
             <h2 className="text-2xl font-bold">Sign in</h2>
             <p className="mb-6 mt-1 text-sm text-muted">Use your username or e-mail address.</p>
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
@@ -84,6 +85,23 @@ export function LoginPage({ title, subtitle, accent = 'Marketing CRM', otherSite
           </CardBody>
         </Card>
       </div>
+    </div>
+  );
+}
+/** Marketing CRM ⇄ Recruitment ERP switch on the sign-in page (the two sections live under /crm and /erp of the same site). */
+const APPS = [['Marketing CRM', '/crm/login', 'Marketing'], ['Recruitment ERP', '/erp/login', 'Recruitment']];
+function AppSwitch({ current }) {
+  return (
+    <div role="tablist" aria-label="Choose the section" className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+      {APPS.map(([name, href, short]) => {
+        const on = name === current;
+        return (
+          <a key={name} role="tab" aria-selected={on} href={on ? undefined : href} onClick={on ? (e) => e.preventDefault() : undefined}
+            className={`rounded-lg px-3 py-2 text-center text-sm font-semibold transition ${on ? 'bg-white text-primary-d shadow-sm' : 'text-muted hover:bg-white/60 hover:text-ink'}`}>
+            <span className="hidden sm:inline">{name}</span><span className="sm:hidden">{short}</span>
+          </a>
+        );
+      })}
     </div>
   );
 }

@@ -38,11 +38,16 @@ r.get('/dashboard', async (req, res) => {
     prisma.lead.count({ where: { workspace: req.ws, createdAt: { gte: localToUtc(localDate().slice(0, 8) + '01', '00:00') }, ...(admin ? {} : { executiveId: req.user.id }) } }),
     prisma.activityLog.findMany({ where: { workspace: req.ws, app: 'CRM', ...(admin ? {} : { userId: req.user.id }) }, orderBy: { at: 'desc' }, take: 12, select: { id: true, at: true, text: true, action: true, entity: true, user: { select: { name: true } } } }),
   ]);
+  // latest visit of every executive and the team's latest visits (where they went, whom they met, the result)
+  const latestVisits = admin ? await prisma.visit.findMany({ where: { workspace: req.ws, userId: { not: null }, status: { in: ['COMPLETED', 'IN_PROGRESS'] } }, orderBy: [{ date: 'desc' }, { checkInAt: 'desc' }], take: 200,
+    select: { id: true, userId: true, date: true, status: true, outcome: true, personMet: true, personMetDesignation: true, checkInAt: true, client: { select: { name: true } }, user: { select: { name: true } },
+      followUps: { where: { status: { in: ['PENDING', 'SNOOZED'] } }, orderBy: { dueAt: 'asc' }, take: 1, select: { dueAt: true } } } }) : [];
   const team = execs.map((e) => {
     const a = attendance.find((x) => x.userId === e.id);
     const v = visitsToday.filter((x) => x.userId === e.id);
     const open = inProgress.find((x) => x.userId === e.id);
-    return { ...e, office: a ? (a.checkOutAt ? 'Checked out' : a.checkInAt ? 'In office / field' : a.status) : e.placeholder ? 'Slot not assigned' : 'Not checked in', visitsToday: v.filter((x) => x.status === 'COMPLETED').length, atCompany: open?.client.name ?? null };
+    return { ...e, office: a ? (a.checkOutAt ? 'Checked out' : a.checkInAt ? 'In office / field' : a.status) : e.placeholder ? 'Slot not assigned' : 'Not checked in', visitsToday: v.filter((x) => x.status === 'COMPLETED').length, atCompany: open?.client.name ?? null,
+      lastVisit: latestVisits.find((x) => x.userId === e.id) ?? null };
   });
   const hide = visitsClosed(req), matrix = req.matrix;
   const recentRows = (matrix ? recent.filter((a) => activityVisible(req.user.role as LegacyRole, matrix, a, { seeAllTasks: true, seeMoney: can(req.user.role, 'erp.finance') && matrix.finance !== 'none' })) : recent)
@@ -51,12 +56,12 @@ r.get('/dashboard', async (req, res) => {
     return res.json({
       date: localDate(), presentToday: attendance.filter((a) => a.checkInAt).length, visitsHidden: true, visitsToday: null, inProgress: [], followUps: null,
       leads: Object.fromEntries(leadsByStatus.map((g) => [g.transferStatus, g._count._all])), month: { visits: null, leads: monthLeads },
-      team: team.map(({ visitsToday: _v, atCompany: _c, ...t }: any) => t), recent: recentRows,
+      team: team.map(({ visitsToday: _v, atCompany: _c, lastVisit: _l, ...t }: any) => t), recent: recentRows,
     });
   }
   res.json({
     date: localDate(), presentToday: attendance.filter((a) => a.checkInAt).length, visitsToday: visitsToday.filter((v) => v.status === 'COMPLETED').length, inProgress,
-    followUps: { overdue, today: dueToday }, leads: Object.fromEntries(leadsByStatus.map((g) => [g.transferStatus, g._count._all])), month: { visits: monthVisits, leads: monthLeads }, team, recent: recentRows,
+    followUps: { overdue, today: dueToday }, leads: Object.fromEntries(leadsByStatus.map((g) => [g.transferStatus, g._count._all])), month: { visits: monthVisits, leads: monthLeads }, team, recent: recentRows, latestVisits: latestVisits.slice(0, 12),
   });
 });
 

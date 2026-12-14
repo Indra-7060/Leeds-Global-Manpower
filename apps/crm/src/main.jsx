@@ -17,6 +17,7 @@ import FollowUps from './pages/FollowUps';
 import Leads from './pages/Leads';
 import LeadDetail from './pages/LeadDetail';
 import Performance from './pages/Performance';
+import { FollowUpPopup } from './components/FollowUpPopup';
 
 const nav = [
   { to: '/', label: 'Dashboard', short: 'Home', icon: '◧', mobile: true },
@@ -37,7 +38,7 @@ createRoot(document.getElementById('root')).render(
           <Routes>
             <Route path="/login" element={<LoginPage accent="Marketing CRM" title="Field marketing, visits and follow-ups in one place." subtitle="Office attendance, company visits with check-in/out, visiting cards, follow-up reminders and leads that go straight to the recruitment team." />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route element={<RequireAuth><AppShell nav={nav} appName="Marketing CRM" /></RequireAuth>}>
+            <Route element={<RequireAuth><AppShell nav={nav} appName="Marketing CRM" /><FollowUpPopup /></RequireAuth>}>
               <Route index element={<Dashboard />} />
               <Route path="change-password" element={<ChangePasswordPage />} />
               <Route path="attendance" element={<Attendance />} />

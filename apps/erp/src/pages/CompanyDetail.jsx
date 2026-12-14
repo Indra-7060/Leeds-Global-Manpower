@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArchiveDialog, ArchivedBanner, Badge, Button, Checkbox, DL, DataTable, ErrorBox, Input, Loading, Modal, PageHeader, Select, Textarea, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { ArchiveDialog, ArchivedBanner, Badge, Button, Checkbox, DL, DataTable, ErrorBox, Input, Loading, Modal, PageHeader, Select, Stat, Textarea, fmtDate, fmtMoney, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { Section, TransferBadge, clean } from '../components/common';
 import { CompanyForm } from './Companies';
@@ -20,6 +20,19 @@ export default function CompanyDetail() {
       <PageHeader back={<Link to="/companies" className="mb-1 inline-block text-sm font-semibold text-primary">← Companies</Link>} title={x.name} subtitle={[x.industry || x.sector, x.city].filter(Boolean).join(' · ')}
         actions={<>{!x.archivedAt && <Button onClick={() => setOrder(true)}>+ New order</Button>}<Button variant="secondary" onClick={() => setEdit(true)}>Edit</Button>{!x.archivedAt && can('erp.admin') && <Button variant="ghost" onClick={() => setArchiving(true)}>Archive</Button>}</>} />
       <ArchivedBanner record={x} canRestore={can('erp.admin')} onRestore={() => api.post(`/companies/${x.id}/restore`).then(() => { toast('Company restored'); c.reload(); }).catch(toast.error)} />
+      {(() => {
+        const live = x.orders.filter((o) => o.status !== 'Cancelled');
+        const visas = x.visaQuotas.reduce((t, q) => ({ total: t.total + (q.quantity || 0), used: t.used + (q.used || 0) }), { total: 0, used: 0 });
+        return (
+          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <Stat label="Category" value={x.industry || x.sector || '—'} tone="blue" />
+            <Stat label="Orders" value={live.length} tone="teal" />
+            <Stat label="Manpower required" value={live.reduce((t, o) => t + (o.qty || 0), 0)} tone="gold" />
+            <Stat label="Visas received / used" value={`${visas.total} / ${visas.used}`} tone="green" />
+            <Stat label="Candidates" value={x.orders.reduce((t, o) => t + (o._count?.candidates || 0), 0)} tone="amber" />
+          </div>
+        );
+      })()}
       <div className="grid gap-4 lg:grid-cols-3">
         <Section className="lg:col-span-2">
           <div className="mb-3 flex gap-2">{x.isRecruitmentClient ? <Badge tone="green">Recruitment client</Badge> : <Badge tone="gold">Marketing prospect</Badge>}{x.crmStatus && <Badge>{x.crmStatus}</Badge>}</div>
@@ -32,6 +45,8 @@ export default function CompanyDetail() {
       <Section title="Orders" className="mt-4">
         <DataTable rows={x.orders} onRowClick={(o) => nav(`/orders/${o.id}`)} empty="No orders yet" columns={[
           { key: 'code', label: 'Order', render: (o) => <b className="text-primary">{o.code}</b> }, { key: 'trade', label: 'Trade' }, { key: 'qty', label: 'Qty', align: 'right' },
+          { key: 'salary', label: 'Salary', align: 'right', render: (o) => o.salary != null ? fmtMoney(o.salary) : '—' },
+          { key: 'interview', label: 'Interview', render: (o) => ({ ONLINE: <Badge tone="blue">Online</Badge>, DIRECT: <Badge tone="gold">Direct (on location)</Badge>, CV_ONLY: <Badge>CV selection only</Badge> })[o.interviewMode] || '—' },
           { key: 'country', label: 'Source' }, { key: 'status', label: 'Status' }, { key: 'c', label: 'Candidates', align: 'right', render: (o) => o._count.candidates }, { key: 'createdAt', label: 'Created', hideMobile: true, render: (o) => fmtDate(o.createdAt) },
         ]} />
       </Section>

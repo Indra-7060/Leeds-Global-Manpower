@@ -177,7 +177,8 @@ r.get('/current', async (req, res) => res.json(await prisma.visit.findFirst({ wh
 
 /** Company-visit check-in: starts the visit clock (separate from office attendance). */
 r.post('/check-in', async (req, res) => {
-  const x = parse(z.object({ clientId: optId(), company: companyBody.optional(), purpose: optStr(80), lat: optCoord(), lng: optCoord(), location: optStr(190) }), req.body);
+  const x = parse(z.object({ clientId: optId(), company: companyBody.optional(), purpose: optStr(80), lat: optCoord(), lng: optCoord(), location: optStr(190),
+    personMet: optStr(120), personMetDesignation: optStr(120), personMetPhone: optStr(40), personMetEmail: optEmail() }), req.body);
   if (!x.clientId && !x.company) throw badRequest('Choose an existing company or enter a new company', { clientId: 'Required' });
   const open = await prisma.visit.findFirst({ where: { workspace: req.ws, userId: req.user.id, status: 'IN_PROGRESS' }, include: { client: true } });
   if (open) throw conflict(`You are still checked in at ${open.client.name}. Check out of that visit first.`, { visitId: open.id });
@@ -189,7 +190,8 @@ r.post('/check-in', async (req, res) => {
     let clientId = x.clientId;
     if (!clientId) clientId = (await findOrCreateCompany(tx, req.ws, { ...x.company!, assignedToId: req.user.id }, req.user.id)).id;
     else await activeCompany(tx, req.ws, clientId);
-    return tx.visit.create({ data: { workspace: req.ws, clientId: clientId!, userId: req.user.id, salesperson: req.user.name, date: today(), checkInAt: new Date(), status: 'IN_PROGRESS', outcome: '', purpose: x.purpose ?? '', checkInLat: x.lat, checkInLng: x.lng, location: x.location ?? '' } });
+    return tx.visit.create({ data: { workspace: req.ws, clientId: clientId!, userId: req.user.id, salesperson: req.user.name, date: today(), checkInAt: new Date(), status: 'IN_PROGRESS', outcome: '', purpose: x.purpose ?? '', checkInLat: x.lat, checkInLng: x.lng, location: x.location ?? '',
+      personMet: x.personMet ?? '', personMetDesignation: x.personMetDesignation ?? '', personMetPhone: x.personMetPhone ?? '', personMetEmail: x.personMetEmail ?? '', contact: (x.personMet ?? '').slice(0, 190) } });
   });
   await audit(req, 'VISIT_CHECK_IN', 'visits', visit.id, `${req.user.name} checked in at company visit #${visit.id}`);
   emitApp('CRM', 'visit:changed', { id: visit.id, userId: req.user.id });
