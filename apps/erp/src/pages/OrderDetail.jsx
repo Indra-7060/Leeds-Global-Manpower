@@ -46,7 +46,7 @@ export default function OrderDetail() {
         <DataTable rows={x.candidates} onRowClick={(c) => nav(`/candidates/${c.id}`)} empty="No candidates yet – add one or create from a CV" columns={[
           { key: 'name', label: 'Candidate', render: (c) => <span><b>{c.name}</b> <span className="text-muted">{c.code}</span></span> },
           { key: 'passport', label: 'Passport' }, { key: 'status', label: 'Stage', render: (c) => <StageBadge stage={c.status} /> },
-          { key: 'step', label: 'Next step', render: (c) => stepLabel(c.process?.currentStep) },
+          { key: 'step', label: 'Next step', render: (c) => (c.status === 'Rejected' ? '—' : stepLabel(c.process?.currentStep)) },
         ]} />
       </Section>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

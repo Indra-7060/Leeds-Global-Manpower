@@ -119,6 +119,11 @@ r.put('/:id/entries/:entryId', async (req, res) => {
         await tx.candidateStage.create({ data: { candidateId: e.candidateId, stage: 'Rejected', byRole: req.user.role.slice(0, 20), userId: req.user.id, detail: `Rejected at interview #${i.id}` } });
       }
     }
+    // Once every candidate has a result (selected / rejected), a scheduled interview is complete.
+    if (['Scheduled', 'Pending'].includes(i.status)) {
+      const open = await tx.interviewEntry.count({ where: { interviewId: i.id, decision: 'Pending' } });
+      if (!open) await tx.interview.update({ where: { id: i.id }, data: { status: 'Completed' } });
+    }
   });
   if ((x.decision && x.decision !== e.decision) || (x.attended !== undefined && x.attended !== e.attended))
     await audit(req, 'INTERVIEW_RESULT', 'candidates', e.candidateId, `Interview result for ${e.candidate.code} (interview #${i.id}): attended ${attended || 'not recorded'}, decision ${decision}`, { code: e.candidate.code });

@@ -260,3 +260,17 @@ describe('Client review 3: recruitment dashboard and order page', () => {
     expect((await team.get(`/orders/${order.id}`)).body.agencyOrders).toBeUndefined();
   });
 });
+
+describe('Client review 4: interview completes when every candidate has a result', () => {
+  it('stays Scheduled while a result is pending, then becomes Completed', async () => {
+    const a = (await admin.post('/candidates', { orderId: order.id, name: `${T} ${uid()}`, passport: `P${uid()}`, country: 'Nepal' })).body;
+    const b = (await admin.post('/candidates', { orderId: order.id, name: `${T} ${uid()}`, passport: `P${uid()}`, country: 'Nepal' })).body;
+    const iv = (await admin.post('/interviews', { orderId: order.id, type: 'ONLINE', platform: 'Zoom', date: today })).body;
+    const added = (await admin.post(`/interviews/${iv.id}/candidates`, { candidateIds: [a.id, b.id] })).body;
+    const ea = added.entries.find((e: any) => e.candidateId === a.id), eb = added.entries.find((e: any) => e.candidateId === b.id);
+    const r1 = await admin.put(`/interviews/${iv.id}/entries/${ea.id}`, { attended: 'Yes', decision: 'Selected' });
+    expect(r1.body.status).toBe('Scheduled');
+    const r2 = await admin.put(`/interviews/${iv.id}/entries/${eb.id}`, { attended: 'Yes', decision: 'Rejected' });
+    expect(r2.body.status).toBe('Completed');
+  });
+});
