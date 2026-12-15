@@ -38,10 +38,10 @@ function NewLead({ onClose, onSaved }) {
   const [err, setErr] = useState(null);
   const save = async () => { try { onSaved(await api.post('/leads', { clientId: company.clientId, notes: notes || undefined, requirements: cleanReq(reqs) })); } catch (e) { setErr(e); } };
   return (
-    <Modal wide open onClose={onClose} title="New lead (requirement received by phone / e-mail)" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!company.clientId || !reqs.length}>Create lead</Button></>}>
+    <Modal wide open onClose={onClose} title="New lead (requirement received by phone / e-mail)" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Create lead</Button></>}>
       <div className="flex flex-col gap-4">
-        <CompanyPicker value={company} onChange={setCompany} label="Existing company" />
-        <RequirementsEditor rows={reqs} onChange={setReqs} errors={err?.fields || {}} />
+        <CompanyPicker value={company} onChange={setCompany} label="Existing company" mustExist />
+        <RequirementsEditor rows={reqs} onChange={setReqs} errors={err?.fields || {}} atLeastOne />
         <Textarea label="Notes for recruitment" value={notes} onChange={(e) => setNotes(e.target.value)} />
         <ErrorBox error={err} />
       </div>

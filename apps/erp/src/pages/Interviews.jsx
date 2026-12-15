@@ -56,7 +56,7 @@ export function InterviewForm({ interview, order: fixedOrder, onClose, onSaved }
     try { onSaved(interview ? await api.put(`/interviews/${interview.id}`, body) : await api.post('/interviews', body)); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal wide open onClose={onClose} title={interview ? 'Edit interview' : 'Schedule interview'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!order} onClick={save}>Save</Button></>}>
+    <Modal wide open onClose={onClose} title={interview ? 'Edit interview' : 'Schedule interview'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       <div className="flex flex-col gap-4">
         {fixedOrder || interview ? <div className="text-sm"><span className="text-muted">Order:</span> <b>{order?.label}</b></div> : <Lookup label="Order" required value={order} onChange={setOrder} search={searchOrders} render={orderLabel} error={f.orderId} />}
         <Tabs value={v.type} onChange={(type) => setV({ ...v, type })} tabs={[['ONLINE', 'Online interview'], ['DIRECT', 'Direct interview (overseas)']]} />

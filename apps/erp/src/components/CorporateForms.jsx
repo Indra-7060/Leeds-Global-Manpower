@@ -23,7 +23,8 @@ function useSave(onSaved) {
   const run = async (fn) => { setBusy(true); setErr(null); try { onSaved(await fn()); } catch (e) { setErr(e); } finally { setBusy(false); } };
   return { err, busy, run, f: err?.fields || {} };
 }
-const Footer = ({ onClose, onSave, busy, disabled, label = 'Save' }) => <><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={disabled} onClick={onSave}>{label}</Button></>;
+/** `disabled` is only for a real reason other than empty fields (those are checked on Save); `why` says what it is. */
+const Footer = ({ onClose, onSave, busy, disabled, why, label = 'Save' }) => <>{disabled && why && <span className="mr-auto self-center text-sm text-muted">{why}</span>}<Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={disabled} onClick={onSave}>{label}</Button></>;
 
 /** New corporate company (Client segment “Corporate”). Same name rules as the blue-collar company form. */
 export function CorporateCompanyForm({ onClose, onSaved }) {
@@ -32,7 +33,7 @@ export function CorporateCompanyForm({ onClose, onSaved }) {
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const { err, busy, run, f } = useSave(onSaved);
   return (
-    <Modal open onClose={onClose} title="New corporate company" footer={<Footer onClose={onClose} busy={busy} disabled={!v.name.trim()} onSave={() => run(() => api.post('/corporate/companies', clean(v)))} />}>
+    <Modal open onClose={onClose} title="New corporate company" footer={<Footer onClose={onClose} busy={busy} onSave={() => run(() => api.post('/corporate/companies', clean(v)))} />}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Company name" required className="sm:col-span-2" value={v.name} onChange={set('name')} error={f.name} />
         <Input label="Sector" value={v.sector} onChange={set('sector')} error={f.sector} />
@@ -58,7 +59,7 @@ export function VacancyForm({ vacancy, company, onClose, onSaved }) {
   const { err, busy, run, f } = useSave(onSaved);
   const save = () => run(() => { const body = { ...v, clientId: co?.id }; return vacancy ? api.put(`/corporate/vacancies/${vacancy.id}`, body) : api.post('/corporate/vacancies', body); });
   return (
-    <Modal open onClose={onClose} title={vacancy ? `Edit ${vacancy.code}` : 'New vacancy'} footer={<Footer onClose={onClose} busy={busy} disabled={!co} onSave={save} />}>
+    <Modal open onClose={onClose} title={vacancy ? `Edit ${vacancy.code}` : 'New vacancy'} footer={<Footer onClose={onClose} busy={busy} onSave={save} />}>
       <div className="flex flex-col gap-3">
         <div className="flex items-end gap-2">
           <Lookup className="flex-1" label="Company" required value={co} onChange={setCo} search={searchCorporateCompanies} render={companyLabel} error={f.clientId} />
@@ -93,7 +94,7 @@ export function PlacementForm({ placement, vacancy, onClose, onSaved }) {
     return placement ? api.put(`/corporate/placements/${placement.id}`, body) : api.post('/corporate/placements', body);
   });
   return (
-    <Modal open onClose={onClose} title={placement ? `Edit ${placement.code}` : 'Add candidate'} footer={<Footer onClose={onClose} busy={busy} disabled={!vac} onSave={save} />}>
+    <Modal open onClose={onClose} title={placement ? `Edit ${placement.code}` : 'Add candidate'} footer={<Footer onClose={onClose} busy={busy} onSave={save} />}>
       <div className="flex flex-col gap-3">
         {vacancy ? <div className="text-sm"><span className="text-muted">Vacancy:</span> <b>{vac.label}</b></div>
           : <Lookup label="Vacancy" required value={vac} onChange={setVac} search={searchVacancies} render={vacancyLabel} error={f.vacancyId} />}
@@ -126,7 +127,7 @@ export function StageDialog({ placement, stages, onClose, onSaved }) {
     run(() => api.put(`/corporate/placements/${placement.id}/stage`, stage === 'Joined' ? { stage, joiningDate: joining || null } : { stage, joiningDate: null }));
   };
   return (
-    <Modal open onClose={onClose} title={`Change stage · ${placement.code}`} footer={<Footer onClose={onClose} busy={busy} disabled={stage === placement.stage && (stage !== 'Joined' || iso(placement.joiningDate) === joining)} onSave={save} label="Change stage" />}>
+    <Modal open onClose={onClose} title={`Change stage · ${placement.code}`} footer={<Footer onClose={onClose} busy={busy} disabled={stage === placement.stage && (stage !== 'Joined' || iso(placement.joiningDate) === joining)} why="Choose a different stage (or a new joining date) to save." onSave={save} label="Change stage" />}>
       <div className="flex flex-col gap-3">
         <Select label="Stage" required options={stages} value={stage} onChange={(e) => setStage(e.target.value)} error={f.stage} />
         {stage === 'Joined' && <Input label="Confirmed joining date" type="date" required value={joining} onChange={(e) => setJoining(e.target.value)} error={f.joiningDate} hint="Stage “Joined” needs the confirmed joining date. The placement-fee clock starts from this date." />}
@@ -176,7 +177,7 @@ export function ReceiptForm({ fee, code, outstanding, onClose, onSaved }) {
   const { err, busy, run, f } = useSave(onSaved);
   const save = () => { if (!window.confirm(`Record a receipt of ${fmtMoney(v.amount)} against ${code}? Receipts cannot be deleted.`)) return; run(() => api.post(`/corporate/fees/${fee.id}/receipts`, clean(v))); };
   return (
-    <Modal open onClose={onClose} title={`Record fee receipt — ${code}`} footer={<Footer onClose={onClose} busy={busy} disabled={!v.amount || !v.date} onSave={save} label="Record receipt" />}>
+    <Modal open onClose={onClose} title={`Record fee receipt — ${code}`} footer={<Footer onClose={onClose} busy={busy} onSave={save} label="Record receipt" />}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Date received" type="date" required value={v.date} onChange={set('date')} error={f.date} />
         <Input label="Amount (QAR)" type="number" min="0.01" step="0.01" required value={v.amount} onChange={set('amount')} error={f.amount} hint={`Outstanding: ${fmtMoney(outstanding)}`} />
@@ -234,7 +235,7 @@ function UploadDoc({ placementId, categories, initial, onClose, onSaved }) {
   const { err, busy, run } = useSave(onSaved);
   const save = () => run(() => { const fd = new FormData(); fd.append('category', cat); if (note) fd.append('note', note); fd.append('file', file); return api.upload(`/corporate/placements/${placementId}/documents`, fd); });
   return (
-    <Modal open onClose={onClose} title={initial.category ? `New version · ${docLabel(initial.category)}` : 'Upload document'} footer={<Footer onClose={onClose} busy={busy} disabled={!cat || !file} onSave={save} label="Upload" />}>
+    <Modal open onClose={onClose} title={initial.category ? `New version · ${docLabel(initial.category)}` : 'Upload document'} footer={<Footer onClose={onClose} busy={busy} onSave={save} label="Upload" />}>
       <div className="flex flex-col gap-3">
         <Select label="Document type" required placeholder="Choose…" options={categories.map((k) => [k, docLabel(k)])} value={cat} onChange={(e) => setCat(e.target.value)} disabled={!!initial.category} />
         <Input label="File (PDF, image or Word)" required type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(e) => setFile(e.target.files[0] || null)} />

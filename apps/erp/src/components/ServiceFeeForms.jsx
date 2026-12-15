@@ -118,7 +118,7 @@ export function CancelInvoiceDialog({ invoice, currency, onClose, onDone }) {
     try { await api.post(`/service-fees/invoices/${invoice.id}/cancel`, { reason: reason.trim() }); toast(`${invoice.code} cancelled`); onDone(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`Cancel invoice ${invoice.code}`} footer={<><Button safe variant="secondary" onClick={onClose}>Keep invoice</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={go}>Cancel invoice</Button></>}>
+    <Modal open onClose={onClose} title={`Cancel invoice ${invoice.code}`} footer={<><Button safe variant="secondary" onClick={onClose}>Keep invoice</Button><Button variant="danger" loading={busy} onClick={go}>Cancel invoice</Button></>}>
       <p className="mb-3 text-sm">Only invoices without receipts can be cancelled. The invoice is kept with its reason; the workers it covered become invoiceable again.</p>
       <Textarea label="Reason" required maxLength={190} value={reason} onChange={(e) => setReason(e.target.value)} error={err?.fields?.reason} />
       <div className="mt-3"><ErrorBox error={err} /></div>

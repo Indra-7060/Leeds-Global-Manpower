@@ -99,7 +99,7 @@ export function VisitReportForm({ mode, visit, onSubmit, submitLabel, onCancel, 
         </div>
       </Section>
       <Section title="Follow-up" hint={closed ? 'No follow-up is scheduled for this outcome; open follow-ups for this company are closed.' : 'A reminder will appear in the app when it is due.'}>
-        {!closed && <><FollowUpPicker value={follow} onChange={(x) => { setFollow(x); setFields((f) => ({ ...f, followUp: undefined })); }} error={fields['followUp.dueAt'] || fields.followUp} />{fields.followUp && <div className="mt-2 text-xs font-medium text-bad">{fields.followUp}</div>}
+        {!closed && <><FollowUpPicker required value={follow} onChange={(x) => { setFollow(x); setFields((f) => ({ ...f, followUp: undefined })); }} error={fields['followUp.dueAt']} />{fields.followUp && <div role="alert" className="mt-2 text-xs font-medium text-bad">{fields.followUp}</div>}
           <Textarea label="Follow-up remarks" className="mt-3" value={v.followUpRemarks} onChange={set('followUpRemarks')} /></>}
       </Section>
       <Section title="Manpower requirements" hint={reqLocked ? `Lead ${lead.code} is with the recruitment team – requirements can no longer be changed here.` : 'Add the positions the company needs. Tick “create lead” to pass them to the recruitment team.'}>

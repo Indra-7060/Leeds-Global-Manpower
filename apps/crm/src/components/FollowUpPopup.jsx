@@ -33,10 +33,10 @@ export function FollowUpPopup() {
   return (
     <Modal open onClose={close} title={`🔔 Follow-up ${overdue ? 'overdue' : 'due now'}${items.length > 1 ? ` (1 of ${items.length})` : ''}`} footer={
       done !== null ? <>
-        <Button loading={busy} disabled={!done.trim()} onClick={() => run(() => api.post(`/follow-ups/${f.id}/complete`, { outcome: done.trim() }), 'Follow-up marked done')}>Save as done</Button>
+        <Button loading={busy} onClick={() => run(() => api.post(`/follow-ups/${f.id}/complete`, { outcome: done.trim() }), 'Follow-up marked done')}>Save as done</Button>
         <Button safe variant="ghost" onClick={() => setDone(null)}>Back</Button>
       </> : <>
-        <Button onClick={() => setDone('')}>✓ Mark done</Button>
+        <Button novalidate onClick={() => setDone('')}>✓ Mark done</Button>
         <Button variant="secondary" onClick={() => { close(); nav(f.visit ? `/visits/${f.visit.id}` : '/follow-ups?bucket=overdue'); }}>Open</Button>
         <Button safe variant="ghost" onClick={close}>Close</Button>
       </>}>
@@ -52,12 +52,12 @@ export function FollowUpPopup() {
           {f.visit?.outcome && <div className="mt-1"><span className="text-muted">Last result:</span> {f.visit.outcome}</div>}
         </div>
         {done !== null ? (
-          <Textarea autoFocus label="What happened? (required)" rows={3} value={done} onChange={(e) => setDone(e.target.value)} placeholder="e.g. Called Mr Ahmed – he will send the requirement next week" />
+          <Textarea autoFocus required label="What happened?" rows={3} value={done} onChange={(e) => setDone(e.target.value)} placeholder="e.g. Called Mr Ahmed – he will send the requirement next week" />
         ) : (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <Select className="flex-1" label="Remind me later" placeholder="Choose when…" value={later} onChange={(e) => setLater(e.target.value)}
+          <div data-form-scope className="flex flex-col gap-2 sm:flex-row sm:items-start">
+            <Select className="flex-1" label="Remind me later" required placeholder="Choose when…" value={later} onChange={(e) => setLater(e.target.value)}
               options={[['HOUR', 'In 1 hour'], ...(meta.data?.followTypes || []).filter((t) => t.key !== 'CUSTOM').map((t) => [t.key, t.label])]} />
-            <Button variant="secondary" loading={busy} disabled={!later} onClick={() => run(() => api.post(`/follow-ups/${f.id}/reschedule`, later === 'HOUR' ? { type: 'CUSTOM', dueAt: inOneHour() } : { type: later }), 'Follow-up moved')}>Move</Button>
+            <Button variant="secondary" validate loading={busy} onClick={() => run(() => api.post(`/follow-ups/${f.id}/reschedule`, later === 'HOUR' ? { type: 'CUSTOM', dueAt: inOneHour() } : { type: later }), 'Follow-up moved')}>Move</Button>
           </div>
         )}
       </div>

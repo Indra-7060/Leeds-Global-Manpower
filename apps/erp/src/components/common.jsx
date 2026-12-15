@@ -24,7 +24,7 @@ export function Lookup({ label, value, onChange, search, render = (x) => x.name,
   useEffect(() => { if (!open) return; clearTimeout(t.current); t.current = setTimeout(() => search(q).then(setItems).catch(() => setItems([])), 200); }, [q, open]); // eslint-disable-line
   return (
     <div className={cx('relative', className)}>
-      <Input label={label} required={required} error={error} value={q} placeholder={placeholder} autoComplete="off" onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+      <Input label={label} required={required} error={error} missing={!value} missingText={`${String(label).replace(/\s*\([^)]*\)/g, '')} is required – type and choose it from the list.`} value={q} placeholder={placeholder} autoComplete="off" onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => { setQ(e.target.value); if (value) onChange(null); setOpen(true); }} />
       {value && <div className="mt-1 text-xs font-semibold text-ok">✓ Selected</div>}
       {!value && q.trim() && onCreate && !items.some((x) => render(x).trim().toLowerCase() === q.trim().toLowerCase()) && (

@@ -194,7 +194,7 @@ export function RefundForm({ claim, caseRef, meta, onClose, onSaved }) {
   };
   const f = errOf(err);
   return (
-    <Modal wide open onClose={onClose} title={claim ? `Edit refund claim ${claim.code}` : 'New refund claim'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!sel} onClick={save}>Save claim</Button></>}>
+    <Modal wide open onClose={onClose} title={claim ? `Edit refund claim ${claim.code}` : 'New refund claim'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save claim</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         {caseRef || claim ? <div className="text-sm sm:col-span-2"><span className="text-muted">Sponsor case:</span> <b>{sel?.label}</b></div>
           : <Lookup label="Sponsor case" required className="sm:col-span-2" value={sel} onChange={setSel} search={searchCases} render={caseLabel} error={f.caseId} placeholder="Case code or sponsor name" />}
@@ -218,9 +218,9 @@ export function DecisionDialog({ claim, decision, onClose, onDone }) {
     try { onDone(await api.post(`/domestic/refunds/${claim.id}/decision`, { decision, note })); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`${decision === 'Approved' ? 'Approve' : 'Reject'} refund claim ${claim.code}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button variant={decision === 'Approved' ? 'primary' : 'danger'} loading={busy} disabled={!note.trim()} onClick={run}>{decision === 'Approved' ? 'Approve' : 'Reject'}</Button></>}>
+    <Modal open onClose={onClose} title={`${decision === 'Approved' ? 'Approve' : 'Reject'} refund claim ${claim.code}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button variant={decision === 'Approved' ? 'primary' : 'danger'} loading={busy} onClick={run}>{decision === 'Approved' ? 'Approve' : 'Reject'}</Button></>}>
       <p className="mb-3 text-sm">This records your decision only. <b>No money is paid automatically</b> — record any actual refund payment separately as “Refund paid”.</p>
-      <Textarea label="Decision note (required)" required maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} error={err?.fields?.note} />
+      <Textarea label="Decision note" required maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} error={err?.fields?.note} />
       <div className="mt-3"><ErrorBox error={err} /></div>
     </Modal>
   );

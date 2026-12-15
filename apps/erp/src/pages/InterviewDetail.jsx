@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Badge, Button, Checkbox, DL, ErrorBox, Loading, Modal, PageHeader, Select, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { Badge, Button, Field, Checkbox, DL, ErrorBox, Loading, Modal, PageHeader, Select, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { Section, StageBadge, money } from '../components/common';
 import { InterviewForm } from './Interviews';
@@ -18,7 +18,7 @@ export default function InterviewDetail() {
   return (
     <>
       <PageHeader back={<Link to="/interviews" className="mb-1 inline-block text-sm font-semibold text-primary">← Interviews</Link>} title={`${online ? 'Online' : 'Direct'} interview · ${fmtDate(x.date) || 'date TBC'}`} subtitle={<span>{x.client.name}{x.order && <> · <Link className="text-primary" to={`/orders/${x.order.id}`}>{x.order.code} {x.order.trade}</Link></>}</span>}
-        actions={<><Button onClick={() => setAdding(true)} disabled={!x.order}>+ Add candidates</Button><Button variant="secondary" onClick={() => setEdit(true)}>Edit</Button>{can('erp.delete') && <Button variant="ghost" onClick={del}>Delete</Button>}</>} />
+        actions={<><Button onClick={() => setAdding(true)} disabled={!x.order} title={x.order ? undefined : 'This interview has no order, so there are no candidates to add'}>+ Add candidates</Button><Button variant="secondary" onClick={() => setEdit(true)}>Edit</Button>{can('erp.delete') && <Button variant="ghost" onClick={del}>Delete</Button>}</>} />
       <Section>
         <div className="mb-3"><Badge tone="teal">{x.status}</Badge></div>
         <DL items={[['Time', x.time], ['Interviewer', x.interviewer], online ? ['Platform', x.platform] : ['City', x.city], online ? ['Meeting link', x.meetingLink && <a className="text-primary underline" href={x.meetingLink} target="_blank" rel="noreferrer noopener">{x.meetingLink}</a>] : ['Venue', x.venue],
@@ -50,8 +50,9 @@ function AddCandidates({ interview, onClose, onSaved }) {
   const list = (o.data?.candidates || []).filter((c) => !on.has(c.id) && c.status !== 'Rejected');
   const save = async () => { try { onSaved(await api.post(`/interviews/${interview.id}/candidates`, { candidateIds: [...sel] })); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title="Add candidates" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!sel.size} onClick={save}>Add {sel.size}</Button></>}>
+    <Modal open onClose={onClose} title="Add candidates" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Add {sel.size}</Button></>}>
       {!o.data ? <Loading /> : list.length === 0 ? <p className="text-sm text-muted">No more candidates on this order.</p> : <ul className="max-h-80 divide-y divide-line overflow-y-auto">{list.map((c) => <li key={c.id} className="py-2"><Checkbox checked={sel.has(c.id)} onChange={() => setSel((s) => { const n = new Set(s); n.has(c.id) ? n.delete(c.id) : n.add(c.id); return n; })} label={<span>{c.name} <span className="text-muted">{c.code} · {c.status}</span></span>} /></li>)}</ul>}
+      {list.length > 0 && <Field className="mt-2" required missing={!sel.size} name="Candidates" missingText="Tick at least one candidate to add."><span className="sr-only" tabIndex={-1}>Candidates</span></Field>}
       <div className="mt-3"><ErrorBox error={err} /></div>
     </Modal>
   );

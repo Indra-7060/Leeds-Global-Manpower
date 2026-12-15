@@ -180,7 +180,7 @@ function UploadDoc({ caseId, categories, initial, onClose, onSaved }) {
     try { onSaved(await api.upload(`/domestic/${caseId}/documents`, fd)); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={initial.category ? 'Replace document (new version)' : 'Upload document'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!cat || !file} onClick={save}>Upload</Button></>}>
+    <Modal open onClose={onClose} title={initial.category ? 'Replace document (new version)' : 'Upload document'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Upload</Button></>}>
       <div className="flex flex-col gap-3">
         <Select label="Document type" required placeholder="Choose…" options={categories} value={cat} onChange={(e) => setCat(e.target.value)} disabled={!!initial.category} error={err?.fields?.category} />
         <Input label="File (PDF, image or Word)" required type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(e) => setFile(e.target.files[0] || null)} error={err?.fields?.file} />

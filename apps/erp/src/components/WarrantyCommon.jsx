@@ -57,10 +57,9 @@ export function WarrantyForm({ record, initial = {}, onClose, onSaved }) {
     };
     try { onSaved(record ? await api.put(`/warranty/${record.id}`, b) : await api.post('/warranty', b)); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
-  const canSave = v.issue.trim() && (mode === 'company' ? company : v.clientLabel.trim());
   return (
     <Modal wide open onClose={onClose} title={record ? `Edit ${record.code}` : 'New warranty case'}
-      footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!canSave || !m} onClick={save}>Save</Button></>}>
+      footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!m} title={m ? undefined : 'Loading the form…'} onClick={save}>Save</Button></>}>
       <ErrorBox error={meta.error} />
       <div className="flex flex-col gap-4">
         <div className="grid gap-3 md:grid-cols-3">

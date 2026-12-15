@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Badge, Button, Card, CardBody, Checkbox, DL, ErrorBox, Input, Loading, Modal, PageHeader, Select, Textarea, fmtDate, fmtDateTime, fmtMoney, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
+import { Badge, Button, Field, Card, CardBody, Checkbox, DL, ErrorBox, Input, Loading, Modal, PageHeader, Select, Textarea, fmtDate, fmtDateTime, fmtMoney, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
 import { CountrySelect, TransferBadge, clean } from '../components/common';
 
@@ -37,7 +37,7 @@ export default function LeadDetail() {
           <ul className="divide-y divide-line text-sm">{x.requirements.map((r) => <li key={r.id} className="flex justify-between py-2"><span>{r.quantity} × <b>{r.trade}</b> {r.nationality && `· ${r.nationality}`} {r.salary && `· ${fmtMoney(r.salary)}`}</span>{r.order ? <Link to={`/orders/${r.order.id}`}><Badge tone="green">{r.order.code}</Badge></Link> : <Badge>no order</Badge>}</li>)}</ul>
         </CardBody></Card>
       )}
-      <Modal open={returning} onClose={() => setReturning(false)} title="Return lead to marketing" footer={<><Button safe variant="secondary" onClick={() => setReturning(false)}>Cancel</Button><Button disabled={!reason.trim()} onClick={ret}>Return</Button></>}>
+      <Modal open={returning} onClose={() => setReturning(false)} title="Return lead to marketing" footer={<><Button safe variant="secondary" onClick={() => setReturning(false)}>Cancel</Button><Button onClick={ret}>Return</Button></>}>
         <Textarea label="What is missing or needs changing?" required value={reason} onChange={(e) => setReason(e.target.value)} />
       </Modal>
     </div>
@@ -58,7 +58,7 @@ function ConvertForm({ lead, onDone }) {
     catch (e) { setErr(e); onDone(); } finally { setBusy(false); }
   };
   return (
-    <Card className="mt-4"><CardBody>
+    <Card className="mt-4"><CardBody data-form-scope>
       <h2 className="font-bold">Convert into orders</h2>
       <p className="mb-4 text-sm text-muted">One order per requirement. The company becomes a recruitment client. This can only happen once; a failure is rolled back completely and can be retried.</p>
       <div className="flex flex-col gap-3">
@@ -79,7 +79,8 @@ function ConvertForm({ lead, onDone }) {
         ))}
         <Textarea label="Note for the history" value={notes} onChange={(e) => setNotes(e.target.value)} />
         <ErrorBox error={err} />
-        <div><Button size="lg" loading={busy} disabled={!rows.some((r) => r.use)} onClick={submit}>{lead.transferStatus === 'FAILED' ? 'Retry conversion' : 'Create orders'}</Button></div>
+        <Field required missing={!rows.some((r) => r.use)} name="Order" missingText="Tick at least one requirement to create its order."><span className="sr-only" tabIndex={-1}>Orders</span></Field>
+        <div><Button size="lg" validate loading={busy} onClick={submit}>{lead.transferStatus === 'FAILED' ? 'Retry conversion' : 'Create orders'}</Button></div>
       </div>
     </CardBody></Card>
   );

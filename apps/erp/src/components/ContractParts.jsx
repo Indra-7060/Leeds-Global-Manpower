@@ -71,13 +71,10 @@ export function UploadVersion({ contract, onClose, onSaved }) {
   };
   const next = (contract.versions?.reduce((m, x) => Math.max(m, x.version), 0) ?? 0) + 1;
   return (
-    <Modal open onClose={onClose} title={`Upload ${contract.code} — version ${next}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!file} onClick={go}>Upload</Button></>}>
+    <Modal open onClose={onClose} title={`Upload ${contract.code} — version ${next}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={go}>Upload</Button></>}>
       <p className="mb-3 text-sm text-ink-2">The file is stored <b>encrypted</b> as a new version; earlier versions are kept and stay downloadable.</p>
       <div className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink-2">File <span className="text-bad">*</span>
-          <input type="file" accept={exts.map((e) => '.' + e).join(',')} onChange={(e) => { setFile(e.target.files?.[0] || null); setErr(null); }} className="field-input" />
-          <span className="text-xs font-normal text-muted">Allowed: {exts.join(', ') || '…'}{maxMB ? ` · max ${maxMB} MB` : ''}</span>
-        </label>
+        <Input label="File" required type="file" accept={exts.map((e) => '.' + e).join(',')} onChange={(e) => { setFile(e.target.files?.[0] || null); setErr(null); }} hint={`Allowed: ${exts.join(', ') || '…'}${maxMB ? ` · max ${maxMB} MB` : ''}`} />
         <Input label="Note (optional)" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. signed copy, amendment 1" />
       </div>
       <div className="mt-3"><ErrorBox error={err} /></div>

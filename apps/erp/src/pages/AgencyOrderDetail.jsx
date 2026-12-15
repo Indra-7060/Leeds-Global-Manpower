@@ -70,7 +70,7 @@ function CancelPayment({ p, onClose, onSaved }) {
   const [reason, setReason] = useState(''); const [err, setErr] = useState(null);
   const save = async () => { try { onSaved(await api.post(`/finance/payments/${p.id}/cancel`, { reason })); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title={`Cancel payment of ${money(p.amount)}`} footer={<><Button safe variant="secondary" onClick={onClose}>Keep</Button><Button variant="danger" disabled={!reason.trim()} onClick={save}>Cancel payment</Button></>}>
+    <Modal open onClose={onClose} title={`Cancel payment of ${money(p.amount)}`} footer={<><Button safe variant="secondary" onClick={onClose}>Keep</Button><Button variant="danger" onClick={save}>Cancel payment</Button></>}>
       <p className="mb-3 text-sm text-muted">The payment stays in the ledger marked as cancelled, so the audit trail is kept.</p>
       <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} />
       <div className="mt-3"><ErrorBox error={err} /></div>

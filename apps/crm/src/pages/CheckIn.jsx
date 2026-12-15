@@ -64,7 +64,7 @@ export default function CheckIn() {
           </div>
         </CardBody></Card>
         <ErrorBox error={error} />
-        <div className="flex gap-2"><Button type="submit" size="lg" loading={busy} disabled={!company.name.trim()}>📍 Start visit (check in)</Button><Button safe type="button" variant="ghost" onClick={() => nav(-1)}>Cancel</Button></div>
+        <div className="flex gap-2"><Button type="submit" size="lg" loading={busy}>📍 Start visit (check in)</Button><Button safe type="button" variant="ghost" onClick={() => nav(-1)}>Cancel</Button></div>
       </form>
     </div>
   );

@@ -72,7 +72,7 @@ function Tracker({ candidate, steps, statuses, onSaved, onUpload }) {
   };
   const cur = candidate.process?.currentStep;
   return (
-    <Section title="Process tracker (9 steps)" className="mt-4" actions={!closed && <Button size="sm" loading={busy} disabled={!dirty} onClick={save}>Save tracker</Button>}>
+    <Section title="Process tracker (9 steps)" className="mt-4" actions={!closed && <>{!dirty && <span className="text-xs text-muted">Change a date or status to save</span>}<Button size="sm" loading={busy} disabled={!dirty} title={dirty ? undefined : 'Nothing has changed yet'} onClick={save}>Save tracker</Button></>}>
       {closed && <p className="mb-3 rounded-xl bg-bad-l p-3 text-sm text-bad">This candidate was rejected – the tracker is closed.</p>}
       <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {steps.map((s, i) => (
@@ -133,7 +133,7 @@ function UploadDoc({ candidateId, categories, initial, onClose, onSaved }) {
     try { await api.upload(`/candidates/${candidateId}/documents`, fd); onSaved(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Upload document" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!cat || !file} onClick={save}>Upload</Button></>}>
+    <Modal open onClose={onClose} title="Upload document" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Upload</Button></>}>
       <div className="flex flex-col gap-3">
         <Select label="Document type" required placeholder="Choose…" options={categories.map((k) => [k, label(k)])} value={cat} onChange={(e) => setCat(e.target.value)} />
         <Input label="File (PDF, image or Word)" required type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(e) => setFile(e.target.files[0] || null)} />

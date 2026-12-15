@@ -12,7 +12,7 @@ export function ArchiveDialog({ kind, name, onArchive, onClose }) {
   };
   const blockers = err?.details?.blockers;
   return (
-    <Modal open onClose={onClose} title={`Archive ${kind}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={go}>Archive</Button></>}>
+    <Modal open onClose={onClose} title={`Archive ${kind}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={busy} onClick={go}>Archive</Button></>}>
       <p className="mb-3 text-sm">Archiving <b>{name}</b> hides it from lists and search and stops new work being added. All linked records (history, documents, finance) are kept and remain visible.</p>
       <Textarea label="Reason" required maxLength={190} value={reason} onChange={(e) => setReason(e.target.value)} error={err?.fields?.reason} />
       <div className="mt-3">{blockers?.length ? <div role="alert" className="rounded-xl border border-bad/20 bg-bad-l px-4 py-3 text-sm text-bad"><b>Cannot archive yet:</b><ul className="ml-4 list-disc">{blockers.map((b) => <li key={b}>{b}</li>)}</ul></div> : <ErrorBox error={err} />}</div>

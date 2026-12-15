@@ -78,9 +78,9 @@ export function OrderForm({ order, company, onClose, onSaved }) {
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div className="text-sm font-bold">Trades and quantity <span className="font-normal text-muted">· one order is created per trade</span></div><div className="text-sm">Total <b>{total}</b> manpower</div></div>
             <div className="flex flex-col gap-2">{lines.map((l, i) => (
               <div key={i} className="grid grid-cols-[1fr_7rem_auto] items-end gap-2">
-                <Input label={i ? undefined : 'Trade / position'} aria-label={`Trade ${i + 1}`} required={!i} placeholder="e.g. Mason" value={l.trade} onChange={setLine(i, 'trade')} error={i ? undefined : f.trade} />
-                <Input label={i ? undefined : 'Quantity'} aria-label={`Quantity ${i + 1}`} required={!i} type="number" min="1" value={l.qty} onChange={setLine(i, 'qty')} error={i ? undefined : f.qty} />
-                <Button variant="ghost" size="sm" aria-label={`Remove trade ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}>✕</Button>
+                <Input label={i ? undefined : 'Trade / position'} aria-label={`Trade ${i + 1}`} required placeholder="e.g. Mason" value={l.trade} onChange={setLine(i, 'trade')} error={i ? undefined : f.trade} />
+                <Input label={i ? undefined : 'Quantity'} aria-label={`Quantity ${i + 1}`} required type="number" min="1" value={l.qty} onChange={setLine(i, 'qty')} error={i ? undefined : f.qty} />
+                <Button variant="ghost" size="sm" aria-label={`Remove trade ${i + 1}`} disabled={lines.length === 1} title={lines.length === 1 ? 'An order needs at least one trade' : undefined} onClick={() => setLines(lines.filter((_, j) => j !== i))}>✕</Button>
               </div>))}</div>
             <Button variant="secondary" size="sm" className="mt-2" onClick={() => setLines([...lines, { trade: '', qty: '' }])}>+ Add another trade</Button>
           </div>

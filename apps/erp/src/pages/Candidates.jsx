@@ -53,7 +53,7 @@ export function CandidateForm({ order, candidate, onClose, onSaved }) {
     try { onSaved(candidate ? await api.put(`/candidates/${candidate.id}`, clean({ ...v, orderId: o?.id })) : await api.post('/candidates', clean({ ...v, orderId: o?.id }))); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal wide open onClose={onClose} title={candidate ? `Edit ${candidate.code}` : 'Add candidate'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!o} onClick={save}>Save</Button></>}>
+    <Modal wide open onClose={onClose} title={candidate ? `Edit ${candidate.code}` : 'Add candidate'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       <div className="flex flex-col gap-4">
         {order ? <div className="text-sm"><span className="text-muted">Order:</span> <b>{o.label}</b></div> : <Lookup label={candidate ? 'Order (same company only)' : 'Order'} required value={o} onChange={setO} search={searchOrders} render={orderLabel} error={f.orderId} />}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">

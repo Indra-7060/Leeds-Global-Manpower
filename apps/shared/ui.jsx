@@ -19,10 +19,10 @@ const ReadOnlyCtx = createContext(false);
 export const ReadOnlyProvider = ReadOnlyCtx.Provider;
 export const useReadOnly = () => useContext(ReadOnlyCtx);
 export const VIEW_ONLY_HINT = 'View only — your role can look at this module but not add or change records';
-export function Button({ variant = 'primary', size = 'md', className, loading, safe, children, ...p }) {
+export function Button({ variant = 'primary', size = 'md', className, loading, safe, novalidate, validate, children, ...p }) {
   const ro = useContext(ReadOnlyCtx) && !safe;
   return (
-    <button {...p} title={ro ? VIEW_ONLY_HINT : p.title} disabled={p.disabled || loading || ro}
+    <button {...p} data-safe={safe || novalidate ? '' : undefined} data-validate={validate ? '' : undefined} data-kind={variant} title={ro ? VIEW_ONLY_HINT : p.title} disabled={p.disabled || loading || ro}
       className={cx('inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-semibold transition disabled:cursor-not-allowed disabled:opacity-50', size === 'sm' ? 'px-3 py-1.5 text-sm' : size === 'lg' ? 'px-5 py-3 text-base' : 'px-4 py-2.5 text-[15px]', BTN[variant], className)}>
       {loading && <Spinner className="h-4 w-4" />}{children}
     </button>
@@ -34,7 +34,7 @@ export const Spinner = ({ className = 'h-5 w-5' }) => <svg className={cx('animat
 
 // ───────── layout pieces ─────────
 export const Card = ({ className, children, ...p }) => <div {...p} className={cx('rounded-[var(--radius-card)] border border-line bg-surface shadow-[0_1px_2px_rgba(16,39,42,.04),0_12px_32px_rgba(16,39,42,.05)]', className)}>{children}</div>;
-export const CardBody = ({ className, children }) => <div className={cx('p-4 sm:p-5', className)}>{children}</div>;
+export const CardBody = ({ className, children, ...p }) => <div {...p} className={cx('p-4 sm:p-5', className)}>{children}</div>;
 export function PageHeader({ title, subtitle, actions, back }) {
   return (
     <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -71,24 +71,83 @@ export const Loading = () => <div className="flex justify-center py-16 text-prim
 export const ErrorBox = ({ error }) => (error ? <div role="alert" className="rounded-xl border border-bad/20 bg-bad-l px-4 py-3 text-sm text-bad">{error.message || String(error)}</div> : null);
 
 // ───────── form fields ─────────
-export function Field({ label, error, hint, required, children, className }) {
+/*
+ * Required-field validation, one system for every form of both websites.
+ * Every Field marked `required` registers itself. Pressing a form's action (a Modal footer button that is not `safe`, a
+ * Button with `validate`, or submitting a <form>) checks the required fields inside that form first: each empty one
+ * shows "<Label> is required." with a red border, the first is scrolled into view and focused, and nothing is saved.
+ * An error clears as soon as the field is filled. `missing` overrides the empty-check (search pickers, choice groups).
+ */
+const REQUIRED = new Set();
+const isEmptyControl = (el) => {
+  if (!el) return false;
+  if (el.type === 'file') return !el.files?.length;
+  if (el.type === 'checkbox' || el.type === 'radio') return !el.checked;
+  return String(el.value ?? '').trim() === '';
+};
+const fieldName = (label) => (typeof label === 'string' && label.trim() ? label.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*[:*?]+\s*$/, '').trim() : 'This field');
+/** Shows every missing required field inside `scope`; scrolls to and focuses the first. Returns true when nothing is missing. */
+export function checkRequired(scope) {
+  if (!scope) return true;
+  const inScope = [...REQUIRED].filter((f) => f.node() && scope.contains(f.node()) && f.node().offsetParent !== null);
+  inScope.forEach((f) => f.show());
+  const missing = inScope.filter((f) => f.isMissing())
+    .sort((a, b) => (a.node().compareDocumentPosition(b.node()) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  if (!missing.length) return true;
+  missing[0].node().scrollIntoView({ block: 'center' }); // instant: always lands, even on long forms
+  missing[0].focus();
+  return false;
+}
+const actionScope = (el) => el.closest('[data-form-scope]') || el.closest('[role="dialog"]') || el.closest('form');
+if (typeof document !== 'undefined' && !window.__lgmRequiredCheck) {
+  window.__lgmRequiredCheck = true;
+  // capture phase on document: runs before React's handlers, so a blocked click never reaches the form's save function
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('button');
+    if (!b || b.disabled || b.hasAttribute('data-safe')) return;
+    const mainAction = b.closest('[data-modal-footer]') && !['secondary', 'ghost'].includes(b.getAttribute('data-kind')); // Cancel / Back / Open never validate
+    if (!(b.hasAttribute('data-validate') || mainAction || (b.type === 'submit' && b.form))) return;
+    if (!checkRequired(b.type === 'submit' && b.form ? b.form : actionScope(b))) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener('submit', (e) => { if (!checkRequired(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
+}
+export function Field({ label, error, hint, required, children, className, missing, name, missingText }) {
   const id = useId();
-  const child = typeof children === 'function' ? children(id) : children;
+  const box = useRef(null);
+  const [shown, setShown] = useState(false);
+  const [empty, setEmpty] = useState(false);
+  const live = useRef({});
+  live.current.isMissing = () => !!required && (missing !== undefined ? !!missing : isEmptyControl(box.current?.querySelector(`[id="${id}"]`) || box.current?.querySelector('input,select,textarea')));
+  useEffect(() => { const m = live.current.isMissing(); if (m !== empty) setEmpty(m); }); // follows controlled values after every render
+  useEffect(() => {
+    if (!required) { setShown(false); return undefined; }
+    const el = box.current;
+    const sync = () => setEmpty(live.current.isMissing());
+    el?.addEventListener('input', sync); el?.addEventListener('change', sync);
+    const reg = { node: () => box.current, isMissing: () => live.current.isMissing(), show: () => { setShown(true); sync(); },
+      // a "tick at least one" message has no control of its own: focus the first one of the list it belongs to
+      focus: () => (box.current?.querySelector(`[id="${id}"]`) || box.current?.querySelector('input,select,textarea,button') || box.current?.parentElement?.querySelector('input,select,textarea'))?.focus({ preventScroll: true }) };
+    REQUIRED.add(reg);
+    return () => { REQUIRED.delete(reg); el?.removeEventListener('input', sync); el?.removeEventListener('change', sync); };
+  }, [required, id]);
+  const err = error || (required && shown && empty ? missingText || `${fieldName(name ?? label)} is required.` : null);
+  const child = typeof children === 'function' ? children(id, err) : children;
   return (
-    <div className={cx('flex flex-col gap-1.5', className)}>
+    <div ref={box} data-invalid={err ? '' : undefined} className={cx('flex flex-col gap-1.5', className)}>
       {label && <label htmlFor={id} className="text-sm font-semibold text-ink-2">{label}{required && <span className="text-bad"> *</span>}</label>}
       {child}
-      {error ? <span className="text-xs font-medium text-bad">{error}</span> : hint ? <span className="text-xs text-muted">{hint}</span> : null}
+      {err ? <span role="alert" className="text-xs font-medium text-bad">{err}</span> : hint ? <span className="text-xs text-muted">{hint}</span> : null}
     </div>
   );
 }
-export const Input = ({ label, error, hint, required, className, ...p }) => <Field label={label} error={error} hint={hint} required={required} className={className}>{(id) => <input id={id} required={required} {...p} className={cx('field-input', error && 'border-bad')} />}</Field>;
-export const Textarea = ({ label, error, hint, required, className, rows = 3, ...p }) => <Field label={label} error={error} hint={hint} required={required} className={className}>{(id) => <textarea id={id} rows={rows} required={required} {...p} className={cx('field-input', error && 'border-bad')} />}</Field>;
-export function Select({ label, error, hint, required, className, options = [], placeholder, ...p }) {
+const nameOf = (label, p) => (typeof label === 'string' && label ? label : p['aria-label'] || p.placeholder);
+export const Input = ({ label, error, hint, required, className, missing, missingText, ...p }) => <Field label={label} name={nameOf(label, p)} error={error} hint={hint} required={required} missing={missing} missingText={missingText} className={className}>{(id, err) => <input id={id} {...p} aria-required={required || undefined} aria-invalid={err ? true : undefined} className={cx('field-input', err && 'border-bad ring-2 ring-bad/15')} />}</Field>;
+export const Textarea = ({ label, error, hint, required, className, rows = 3, missing, missingText, ...p }) => <Field label={label} name={nameOf(label, p)} error={error} hint={hint} required={required} missing={missing} missingText={missingText} className={className}>{(id, err) => <textarea id={id} rows={rows} {...p} aria-required={required || undefined} aria-invalid={err ? true : undefined} className={cx('field-input', err && 'border-bad ring-2 ring-bad/15')} />}</Field>;
+export function Select({ label, error, hint, required, className, options = [], placeholder, missing, missingText, ...p }) {
   return (
-    <Field label={label} error={error} hint={hint} required={required} className={className}>
-      {(id) => (
-        <select id={id} required={required} {...p} className={cx('field-input truncate', error && 'border-bad')}>
+    <Field label={label} name={nameOf(label, p)} error={error} hint={hint} required={required} missing={missing} missingText={missingText} className={className}>
+      {(id, err) => (
+        <select id={id} {...p} aria-required={required || undefined} aria-invalid={err ? true : undefined} className={cx('field-input truncate', err && 'border-bad ring-2 ring-bad/15')}>
           {placeholder !== undefined && <option value="">{placeholder}</option>}
           {options.map((o) => { const [v, l] = Array.isArray(o) ? o : typeof o === 'object' ? [o.value, o.label] : [o, o]; return <option key={v} value={v}>{l}</option>; })}
         </select>
@@ -125,7 +184,7 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
           <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-black/5" aria-label="Close">✕</button>
         </div>
         <div className="overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        {footer && <div data-modal-footer className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </div>
   );

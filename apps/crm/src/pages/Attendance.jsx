@@ -76,7 +76,7 @@ function CorrectAttendance({ row, onClose, onSaved, onDelete }) {
     catch (e) { setErr(e); f.setErrors(e.fields || {}); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`Correct attendance · ${row.user.name} · ${fmtDate(row.workDate)}`} footer={<><Button variant="ghost" className="mr-auto text-bad" onClick={onDelete}>Delete…</Button><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.values.reason.trim()} onClick={save}>Save correction</Button></>}>
+    <Modal open onClose={onClose} title={`Correct attendance · ${row.user.name} · ${fmtDate(row.workDate)}`} footer={<><Button variant="ghost" className="mr-auto text-bad" onClick={onDelete}>Delete…</Button><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy}  onClick={save}>Save correction</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Check-in (Qatar time)" type="time" {...f.bind('checkInTime')} />
         <Input label="Check-out (Qatar time)" type="time" {...f.bind('checkOutTime')} />
@@ -98,7 +98,7 @@ function AddAttendance({ executives, onClose, onSaved }) {
     catch (e) { setErr(e); f.setErrors(e.fields || {}); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Add attendance" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.values.userId || !f.values.workDate} onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title="Add attendance" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Select label="Executive" required placeholder="Choose…" options={executives.map((u) => [u.id, u.name])} {...f.bind('userId')} />
         <Input label="Date" type="date" required max={todayQatar()} {...f.bind('workDate')} />
@@ -120,7 +120,7 @@ function DeleteAttendance({ row, onClose, onSaved }) {
     setBusy(true); try { await api.del(`/attendance/${row.id}`, { reason }); onSaved(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Delete attendance" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={go}>Delete</Button></>}>
+    <Modal open onClose={onClose} title="Delete attendance" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" loading={busy} onClick={go}>Delete</Button></>}>
       <p className="mb-3 text-sm"><b>{row.user.name}</b> · {fmtDate(row.workDate)} · {row.status} · in {fmtTime(row.checkInAt) || '—'} · out {fmtTime(row.checkOutAt) || '—'}</p>
       <Textarea label="Reason" required maxLength={190} value={reason} onChange={(e) => setReason(e.target.value)} error={err?.fields?.reason} />
       <div className="mt-3"><ErrorBox error={err} /></div>

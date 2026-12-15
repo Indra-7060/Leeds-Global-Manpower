@@ -111,7 +111,7 @@ function EntryForm({ kind, entry, onClose, onSaved, onCancel }) {
         <Select label="Category" required placeholder="Choose…" options={entry && !cats.includes(entry.category) ? [entry.category, ...cats] : cats} value={v.category} onChange={set('category')} error={f.category} />
         <Select label={receipt ? 'Received into' : 'Paid from'} options={meta.data?.accounts || []} value={v.account} onChange={set('account')} />
         {receipt && <Lookup label="Company (client)" className="col-span-2" placeholder={entry?.client || 'Type to search'} value={company} onChange={(c) => { setCompany(c); if (c) setV((o) => ({ ...o, party: '' })); }} search={searchCompanies} error={f.clientId} />}
-        <Input label={receipt ? 'Received from' : 'Paid to'} required={!receipt} className="col-span-2" placeholder={receipt ? 'Filled from the company / order if left empty' : ''} value={v.party} onChange={set('party')} error={f.party} />
+        <Input label={receipt ? 'Received from' : 'Paid to'} required={!receipt || (!company && !order)} missingText={receipt ? 'Choose the company or order, or type who paid.' : undefined} className="col-span-2" placeholder={receipt ? 'Filled from the company / order if left empty' : ''} value={v.party} onChange={set('party')} error={f.party} />
         <Lookup label="Order (optional)" className="col-span-2" value={order} onChange={setOrder} search={searchOrders} render={orderLabel} error={f.orderId} />
         {receipt && <Input label="Method" placeholder="Cash, bank transfer, cheque…" value={v.method} onChange={set('method')} />}
         <Input label="Reference" value={v.ref} onChange={set('ref')} />
@@ -137,7 +137,7 @@ function CancelEntry({ kind, entry, onClose, onSaved }) {
     setBusy(true); try { await api.post(`/finance/${kind}s/${entry.id}/cancel`, { reason }); onSaved(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={`Cancel ${kind === 'receipt' ? 'payment received' : 'expense'}`} footer={<><Button safe variant="secondary" onClick={onClose}>Keep it</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={go}>Cancel {kind}</Button></>}>
+    <Modal open onClose={onClose} title={`Cancel ${kind === 'receipt' ? 'payment received' : 'expense'}`} footer={<><Button safe variant="secondary" onClick={onClose}>Keep it</Button><Button variant="danger" loading={busy} onClick={go}>Cancel {kind}</Button></>}>
       <p className="mb-3 text-sm"><b>{money(entry.amount)}</b> · {entry.category} · {entry.party} · {fmtDate(entry.date)}</p>
       <Textarea label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} error={err?.fields?.reason} maxLength={150} />
       <p className="mt-2 text-xs text-muted">The entry is kept for the audit trail, marked as cancelled and excluded from the monthly tracker and dashboard.</p>
