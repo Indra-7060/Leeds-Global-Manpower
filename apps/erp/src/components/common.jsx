@@ -17,7 +17,7 @@ const AO_TONE = { OPEN: 'amber', PARTLY_PAID: 'blue', PAID: 'green', CANCELLED: 
 export const AoBadge = ({ status }) => <Badge tone={AO_TONE[status] || 'gray'}>{status.replace('_', ' ').toLowerCase()}</Badge>;
 
 /** Searchable picker over an API lookup endpoint. value = { id, label } */
-export function Lookup({ label, value, onChange, search, render = (x) => x.name, error, required, className, placeholder = 'Type to search' }) {
+export function Lookup({ label, value, onChange, search, render = (x) => x.name, error, required, className, placeholder = 'Type to search', onCreate, createLabel = 'Add new' }) {
   const [q, setQ] = useState(value?.label || '');
   const [items, setItems] = useState([]); const [open, setOpen] = useState(false); const t = useRef();
   useEffect(() => { setQ(value?.label || ''); }, [value?.id]); // eslint-disable-line
@@ -27,6 +27,10 @@ export function Lookup({ label, value, onChange, search, render = (x) => x.name,
       <Input label={label} required={required} error={error} value={q} placeholder={placeholder} autoComplete="off" onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => { setQ(e.target.value); if (value) onChange(null); setOpen(true); }} />
       {value && <div className="mt-1 text-xs font-semibold text-ok">✓ Selected</div>}
+      {!value && q.trim() && onCreate && !items.some((x) => render(x).trim().toLowerCase() === q.trim().toLowerCase()) && (
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={async () => { const x = await onCreate(q.trim()); if (x) { onChange({ id: x.id, label: render(x), raw: x }); setQ(render(x)); setOpen(false); } }}
+          className="mt-1 w-full rounded-xl border border-dashed border-primary/50 bg-primary/5 px-3 py-2 text-left text-sm font-semibold text-primary">+ {createLabel} “{q.trim()}”</button>
+      )}
       {open && items.length > 0 && (
         <ul className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-line bg-white shadow-lg">
           {items.map((x) => <li key={x.id}><button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onChange({ id: x.id, label: render(x), raw: x }); setQ(render(x)); setOpen(false); }} className="w-full px-3 py-2 text-left text-sm hover:bg-primary-xl">{render(x)}</button></li>)}

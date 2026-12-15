@@ -48,7 +48,9 @@ r.get('/', async (req, res) => {
 });
 r.get('/meta', (_req, res) => res.json({ statuses: C.orderStatuses, countries: C.countries }));
 r.post('/', async (req, res) => {
-  const x = parse(body, req.body);
+  // Several trades in one go (e.g. 25 Mason + 25 Steel Fixer + 100 Labour): one order per trade, same company and terms, one transaction.
+  const lines = req.body?.lines === undefined ? null : parse(z.array(z.object({ trade: reqStr(190), qty: reqInt(1) })).min(1, 'Add at least one trade').max(30), req.body.lines);
+  const x = parse(body, lines ? { ...req.body, trade: lines[0].trade, qty: lines[0].qty } : req.body);
   const client = await prisma.client.findFirst({ where: { id: x.clientId, workspace: req.ws } });
   if (!client) throw badRequest('Choose the company first', { clientId: 'Company is required' });
   assertActiveCompany(client);
@@ -58,15 +60,21 @@ r.post('/', async (req, res) => {
   const agency = x.agencyId ? await prisma.agency.findFirst({ where: { id: x.agencyId, workspace: req.ws } }) : null;
   if (x.agencyId && !agency) throw notFound('Agency not found');
   assertActiveAgency(agency);
-  const o = await prisma.$transaction(async (tx) => {
-    const code = await nextCode(tx, req.ws, 'order', 'ORD', (c) => tx.order.findUnique({ where: { workspace_code: { workspace: req.ws, code: c } } }));
+  const created = await prisma.$transaction(async (tx) => {
     if (!client.isRecruitmentClient) await tx.client.update({ where: { id: client.id }, data: { isRecruitmentClient: true, stage: 'Active' } });
-    const { clientId: _c, orderDate, ...rest } = x;
-    return tx.order.create({ data: { ...(defined(rest) as any), workspace: req.ws, code, clientId: client.id, country: canonicalCountry(x.country), status: x.status ?? 'New Order', agency: agency?.name ?? '', title: `${x.qty} × ${x.trade}`.slice(0, 190), orderDate: dateOnly(orderDate || localDate()) } });
+    const out: Awaited<ReturnType<typeof tx.order.create>>[] = [];
+    for (const line of lines ?? [{ trade: x.trade, qty: x.qty }]) {
+    const code = await nextCode(tx, req.ws, 'order', 'ORD', (c) => tx.order.findUnique({ where: { workspace_code: { workspace: req.ws, code: c } } }));
+    const { clientId: _c, orderDate, ...base } = x; const rest = { ...base, trade: line.trade, qty: line.qty };
+    out.push(await tx.order.create({ data: { ...(defined(rest) as any), workspace: req.ws, code, clientId: client.id, country: canonicalCountry(x.country), status: x.status ?? 'New Order', agency: agency?.name ?? '', title: `${line.qty} × ${line.trade}`.slice(0, 190), orderDate: dateOnly(orderDate || localDate()) } }));
+    }
+    return out;
   });
-  await audit(req, 'ORDER_CREATED', 'orders', o.id, `Order ${o.code} created: ${o.qty} × ${o.trade} for ${client.name}`, { code: o.code, client: client.name });
-  emitApp('ERP', 'order:changed', { id: o.id });
-  res.status(201).json(hideMoney(o, hasFinance(req.user)));
+  for (const o of created) await audit(req, 'ORDER_CREATED', 'orders', o.id, `Order ${o.code} created: ${o.qty} × ${o.trade} for ${client.name}`, { code: o.code, client: client.name });
+  emitApp('ERP', 'order:changed', { id: created[0].id });
+  const fin = hasFinance(req.user);
+  // single-trade requests keep the old response (one order); several trades return the first order plus the full list
+  res.status(201).json(lines ? { ...hideMoney(created[0], fin), orders: created.map((o) => hideMoney(o, fin)) } : hideMoney(created[0], fin));
 });
 r.get('/:id', async (req, res) => {
   const o = await prisma.order.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: {

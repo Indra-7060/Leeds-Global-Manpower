@@ -284,3 +284,19 @@ describe('Client review 5: pasted login details', () => {
     await expect(login('crm', u.username!, '   ')).rejects.toThrow(/401/);
   });
 });
+
+describe('Client review 6: one new order with several trades', () => {
+  it('creates one order per trade in one go, with the same terms; bad lines create nothing', async () => {
+    const before = await prisma.order.count({ where: { clientId: company.id } });
+    const r = await admin.post('/orders', { clientId: company.id, country: 'Bangladesh', salary: 1000, interviewMode: 'CV_ONLY', lines: [{ trade: 'Mason', qty: 25 }, { trade: 'Steel Fixer', qty: 25 }, { trade: 'Labour', qty: 100 }] });
+    expect(r.status).toBe(201);
+    expect(r.body.orders.map((o: any) => `${o.qty} ${o.trade}`)).toEqual(['25 Mason', '25 Steel Fixer', '100 Labour']);
+    expect(r.body.orders.every((o: any) => o.country === 'Bangladesh' && Number(o.salary) === 1000 && o.interviewMode === 'CV_ONLY')).toBe(true);
+    expect(await prisma.order.count({ where: { clientId: company.id } })).toBe(before + 3);
+    const bad = await admin.post('/orders', { clientId: company.id, country: 'Nepal', lines: [{ trade: 'Mason', qty: 5 }, { trade: '', qty: 0 }] });
+    expect(bad.status).toBe(400);
+    expect(await prisma.order.count({ where: { clientId: company.id } })).toBe(before + 3);
+    const single = await admin.post('/orders', { clientId: company.id, trade: 'Helper', qty: 4, country: 'Nepal' });
+    expect(single.status).toBe(201); expect(single.body.orders).toBeUndefined();
+  });
+});

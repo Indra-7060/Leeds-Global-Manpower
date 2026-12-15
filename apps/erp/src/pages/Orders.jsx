@@ -30,7 +30,7 @@ export default function Orders() {
         { key: 'date', label: 'Date', sort: 'date', hideMobile: true, render: (o) => fmtDate(o.orderDate || o.createdAt) },
       ]} />
       <Pager page={rows.data?.page} pages={rows.data?.pages} total={rows.data?.total} onPage={(page) => setQ({ ...q, page })} />
-      {adding && <OrderForm onClose={() => setAdding(false)} onSaved={(o) => { setAdding(false); toast(`Order ${o.code} created`); nav(`/orders/${o.id}`); }} />}
+      {adding && <OrderForm onClose={() => setAdding(false)} onSaved={(o) => { setAdding(false); toast(o.orders?.length > 1 ? `${o.orders.length} orders created: ${o.orders.map((x) => x.code).join(', ')}` : `Order ${o.code} created`); nav(o.orders?.length > 1 ? `/companies/${o.clientId}` : `/orders/${o.id}`); }} />}
     </>
   );
 }
@@ -48,21 +48,44 @@ export function OrderForm({ order, company, onClose, onSaved }) {
   });
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  // new order: one line per trade (25 Mason, 25 Steel Fixer, 100 Labour…) – each line becomes its own order with the same terms
+  const [lines, setLines] = useState([{ trade: '', qty: '' }]);
+  const setLine = (i, k) => (e) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: e.target.value } : l)));
+  const total = lines.reduce((t, l) => t + (Number(l.qty) || 0), 0);
+  const addCompany = async (name) => { try { return await api.post('/companies', { name }); } catch (e) { setErr(e); return null; } };
   const f = err?.fields || {};
   const save = async () => {
-    setBusy(true); setErr(null);
-    const body = clean({ ...v, clientId: co?.id });
+    setErr(null);
+    if (!co) { setErr(new Error('Choose the company from the list – or press “+ Add new company” under the company box if it is not there yet.')); return; }
+    const filled = lines.filter((l) => l.trade.trim() || l.qty);
+    if (!order && (!filled.length || filled.some((l) => !l.trade.trim() || !(Number(l.qty) >= 1)))) { setErr(new Error('Enter a trade and a quantity (1 or more) on every trade line.')); return; }
+    setBusy(true);
+    const { trade: _t, qty: _q, ...rest } = v;
+    const body = clean(order ? { ...v, clientId: co.id } : { ...rest, clientId: co.id });
+    if (!order) body.lines = filled.map((l) => ({ trade: l.trade.trim(), qty: Number(l.qty) }));
     if (!fin) for (const k of ['ratePerHead', 'revenueTrigger', 'qvcFee', 'visaFee', 'qvcPayer', 'visaPayer']) delete body[k];
     try { onSaved(order ? await api.put(`/orders/${order.id}`, body) : await api.post('/orders', body)); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   const payers = [['', '—'], ['CLIENT', 'Client'], ['LEADS_GLOBAL', 'Leads Global'], ['CANDIDATE', 'Candidate']];
   return (
-    <Modal wide open onClose={onClose} title={order ? `Edit ${order.code}` : 'New order'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save} disabled={!co}>Save</Button></>}>
+    <Modal wide open onClose={onClose} title={order ? `Edit ${order.code}` : 'New order'} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>{order || lines.length < 2 ? 'Save' : `Save ${lines.length} orders`}</Button></>}>
       <div className="flex flex-col gap-4">
-        {order ? <div className="text-sm"><span className="text-muted">Company:</span> <b>{co?.label}</b></div> : <Lookup label="Company (choose first)" required value={co} onChange={setCo} search={searchCompanies} error={f.clientId} />}
+        {order ? <div className="text-sm"><span className="text-muted">Company:</span> <b>{co?.label}</b></div> : <Lookup label="Company (choose first)" required value={co} onChange={setCo} search={searchCompanies} error={f.clientId} onCreate={addCompany} createLabel="Add new company" placeholder="Type the company name" />}
+        {!order && (
+          <div className="rounded-2xl border border-line p-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div className="text-sm font-bold">Trades and quantity <span className="font-normal text-muted">· one order is created per trade</span></div><div className="text-sm">Total <b>{total}</b> manpower</div></div>
+            <div className="flex flex-col gap-2">{lines.map((l, i) => (
+              <div key={i} className="grid grid-cols-[1fr_7rem_auto] items-end gap-2">
+                <Input label={i ? undefined : 'Trade / position'} aria-label={`Trade ${i + 1}`} required={!i} placeholder="e.g. Mason" value={l.trade} onChange={setLine(i, 'trade')} error={i ? undefined : f.trade} />
+                <Input label={i ? undefined : 'Quantity'} aria-label={`Quantity ${i + 1}`} required={!i} type="number" min="1" value={l.qty} onChange={setLine(i, 'qty')} error={i ? undefined : f.qty} />
+                <Button variant="ghost" size="sm" aria-label={`Remove trade ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}>✕</Button>
+              </div>))}</div>
+            <Button variant="secondary" size="sm" className="mt-2" onClick={() => setLines([...lines, { trade: '', qty: '' }])}>+ Add another trade</Button>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Input label="Trade / position" required className="col-span-2" value={v.trade} onChange={set('trade')} error={f.trade} />
-          <Input label="Quantity" type="number" min="1" required value={v.qty} onChange={set('qty')} error={f.qty} />
+          {order && <Input label="Trade / position" required className="col-span-2" value={v.trade} onChange={set('trade')} error={f.trade} />}
+          {order && <Input label="Quantity" type="number" min="1" required value={v.qty} onChange={set('qty')} error={f.qty} />}
           <CountrySelect label="Source country" required value={v.country} onChange={set('country')} error={f.country} />
           {order && <Select label="Status" options={meta.data?.statuses || []} value={v.status} onChange={set('status')} />}
           <Select label="Overseas agency" placeholder="—" options={(agencies.data || []).map((a) => [a.id, a.name])} value={v.agencyId} onChange={set('agencyId')} />

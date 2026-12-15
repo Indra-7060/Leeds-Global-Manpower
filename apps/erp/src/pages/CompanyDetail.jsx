@@ -63,7 +63,7 @@ export default function CompanyDetail() {
       </Section>}
       {archiving && <ArchiveDialog kind="company" name={x.name} onClose={() => setArchiving(false)} onArchive={async (reason) => { await api.post(`/companies/${x.id}/archive`, { reason }); setArchiving(false); toast('Company archived'); c.reload(); }} />}
       {edit && <CompanyForm company={x} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); c.reload(); toast('Saved'); }} />}
-      {order && <OrderForm company={{ id: x.id, label: x.name }} onClose={() => setOrder(false)} onSaved={(o) => { setOrder(false); toast(`Order ${o.code} created`); nav(`/orders/${o.id}`); }} />}
+      {order && <OrderForm company={{ id: x.id, label: x.name }} onClose={() => setOrder(false)} onSaved={(o) => { setOrder(false); toast(o.orders?.length > 1 ? `${o.orders.length} orders created: ${o.orders.map((y) => y.code).join(', ')}` : `Order ${o.code} created`); nav(o.orders?.length > 1 ? `/companies/${x.id}` : `/orders/${o.id}`); }} />}
       {contact && <ContactForm companyId={x.id} contact={contact} canRemove={can('erp.admin')} onClose={() => setContact(null)} onSaved={(msg) => { setContact(null); toast(msg); c.reload(); }} />}
       {quota && <QuotaForm companyId={x.id} orders={x.orders} quota={quota} canDelete={can('erp.admin')} onClose={() => setQuota(null)} onSaved={() => { setQuota(null); c.reload(); }} />}
     </>
