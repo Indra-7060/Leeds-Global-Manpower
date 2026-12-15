@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Card, CardBody, DataTable, ErrorBox, Input, Modal, PageHeader, Pager, Select, Textarea, fmtDate, useAuth, useLoad, useRealtime, useToast } from '@lgm/shared';
 import { api } from '../api';
@@ -47,6 +47,8 @@ export function OrderForm({ order, company, onClose, onSaved }) {
     qvcFee: order?.qvcFee ?? '', visaFee: order?.visaFee ?? '', qvcPayer: order?.qvcPayer || '', visaPayer: order?.visaPayer || '', orderDate: iso(order?.orderDate), notes: order?.notes || '',
   });
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  // the message sits at the bottom of a long form: bring it into view so Save never looks like it did nothing
+  useEffect(() => { if (err) setTimeout(() => document.querySelector('[role=dialog] [role=alert]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30); }, [err]);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   // new order: one line per trade (25 Mason, 25 Steel Fixer, 100 Labour…) – each line becomes its own order with the same terms
   const [lines, setLines] = useState([{ trade: '', qty: '' }]);
