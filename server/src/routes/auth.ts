@@ -17,6 +17,9 @@ import { moduleMatrix } from '../lib/moduleAccess';
 import { MAX_FAILED, LOCK_MINUTES } from '../../../src/lib/auth/login-guard';
 
 
+/** Removes spaces and invisible characters (zero-width, direction marks, BOM) at both ends of a pasted value. */
+export const clean = (v: string) => v.replace(/^[\s\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]+|[\s\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]+$/g, '');
+
 /** publicUser plus, for the three original roles, the Managing Director's module matrix (the websites hide closed modules). */
 export async function userWithAccess(u: any) {
   const access = await moduleMatrix(u.role);
@@ -49,11 +52,12 @@ export function authRouter(app: App) {
   r.post('/login', limiter, async (req, res) => {
     checkOrigin(req);
     const x = parse(z.object({ identifier: reqStr(190), password: z.string().min(1, 'Required').max(200) }), req.body);
-    const id = x.identifier.toLowerCase();
+    const id = clean(x.identifier).toLowerCase();
     const user = await prisma.user.findFirst({ where: { OR: [{ email: id }, { username: id }] } });
     const fail = () => unauthorized('Incorrect username/e-mail or password');
     if (!user) { await burnTime(x.password); throw fail(); }
-    const ok = await verifyPassword(user.passwordHash, x.password);
+    // A password copied from WhatsApp / e-mail often carries a space or an invisible mark at either end: try it without them too.
+    const ok = (await verifyPassword(user.passwordHash, x.password)) || (clean(x.password) !== x.password && clean(x.password) !== '' && await verifyPassword(user.passwordHash, clean(x.password)));
     // Locked: a wrong password gets the SAME answer as an unknown account (no account enumeration); only the right password learns about the lock.
     if (user.lockedUntil && user.lockedUntil > new Date()) {
       if (!ok) throw fail();

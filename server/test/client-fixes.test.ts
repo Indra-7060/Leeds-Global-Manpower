@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { prisma } from '../src/db';
 import { localDate, addDaysStr } from '../src/lib/dates';
-import { makeUser, login, uid } from './helpers';
+import { makeUser, login, uid, PASSWORD } from './helpers';
 
 /**
  * Fixes from the requirement audit of 14 Dec 2026:
@@ -272,5 +272,15 @@ describe('Client review 4: interview completes when every candidate has a result
     expect(r1.body.status).toBe('Scheduled');
     const r2 = await admin.put(`/interviews/${iv.id}/entries/${eb.id}`, { attended: 'Yes', decision: 'Rejected' });
     expect(r2.body.status).toBe('Completed');
+  });
+});
+
+describe('Client review 5: pasted login details', () => {
+  it('signs in when the username or password was pasted with spaces or invisible marks around it', async () => {
+    const u = await makeUser('mkt_exec');
+    await expect(login('crm', ` ${u.username} `, ` ${PASSWORD}\u200e `)).resolves.toBeTruthy();
+    await expect(login('crm', u.username!, `\u202a${PASSWORD}\u202c`)).resolves.toBeTruthy();
+    await expect(login('crm', u.username!, `${PASSWORD}x`)).rejects.toThrow(/401/);
+    await expect(login('crm', u.username!, '   ')).rejects.toThrow(/401/);
   });
 });

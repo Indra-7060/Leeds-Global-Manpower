@@ -50,7 +50,7 @@ export function RequireAuth({ children }) {
 }
 
 export function LoginPage({ title, subtitle, accent = 'Marketing CRM', otherSite }) {
-  const { login, user, ready } = useAuth();
+  const { api, login, user, ready } = useAuth();
   const nav = useNavigate(); const loc = useLocation();
   const f = useForm({ identifier: '', password: '' });
   const [error, setError] = useState(null); const [busy, setBusy] = useState(false);
@@ -58,7 +58,17 @@ export function LoginPage({ title, subtitle, accent = 'Marketing CRM', otherSite
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
     try { await login(f.values.identifier.trim(), f.values.password); nav(loc.state?.from || '/', { replace: true }); }
-    catch (err) { setError(err); f.setErrors(err.fields || {}); } finally { setBusy(false); }
+    catch (err) {
+      // One sign-in page for both sections: a correct login for an account of the other section opens that section.
+      if (err.status === 403 && /cannot sign in to the/i.test(err.message)) {
+        const other = accent === 'Marketing CRM' ? 'erp' : 'crm';
+        try {
+          const r = await fetch(`${api.base || ''}/api/${other}/auth/login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: f.values.identifier.trim(), password: f.values.password }) });
+          if (r.ok) { window.location.assign(`/${other}/`); return; }
+        } catch { /* fall through to the original message */ }
+      }
+      setError(err); f.setErrors(err.fields || {});
+    } finally { setBusy(false); }
   };
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
