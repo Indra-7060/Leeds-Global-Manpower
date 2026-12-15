@@ -122,7 +122,9 @@ export function Field({ label, error, hint, required, children, className, missi
   useEffect(() => {
     if (!required) { setShown(false); return undefined; }
     const el = box.current;
-    const sync = () => setEmpty(live.current.isMissing());
+    // after the keystroke: a state change inside the browser's input event, before React's own onChange has stored the value,
+    // re-renders the controlled input with its old value and the typed character is lost (the first key into an empty field)
+    const sync = () => setTimeout(() => setEmpty(live.current.isMissing()), 0);
     el?.addEventListener('input', sync); el?.addEventListener('change', sync);
     const reg = { node: () => box.current, isMissing: () => live.current.isMissing(), show: () => { setShown(true); sync(); },
       // a "tick at least one" message has no control of its own: focus the first one of the list it belongs to
@@ -135,7 +137,7 @@ export function Field({ label, error, hint, required, children, className, missi
   const [stale, setStale] = useState(null);
   const errRef = useRef(error); errRef.current = error;
   useEffect(() => {
-    const el = box.current; const edit = () => { if (errRef.current) { setStale(errRef.current); setShown(true); } };
+    const el = box.current; const edit = () => { const e = errRef.current; if (e) setTimeout(() => { setStale(e); setShown(true); }, 0); }; // after the keystroke, see above
     el?.addEventListener('input', edit); el?.addEventListener('change', edit);
     return () => { el?.removeEventListener('input', edit); el?.removeEventListener('change', edit); };
   }, []);
