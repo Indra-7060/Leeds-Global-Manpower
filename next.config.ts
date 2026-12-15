@@ -20,7 +20,13 @@ const nextConfig: NextConfig = {
   // the static (no-server) apps live in public/offline; give their folders clean addresses
   // (redirects, not rewrites: the apps use relative script paths, so the address must end in index.html)
   async redirects() {
+    // Vercel previews are the client demo: the site's own address and /login open the common sign-in page with the
+    // Marketing CRM / Recruitment ERP switch (the query string, e.g. ?_vercel_share=…, is kept). Production is unchanged.
+    const previewDemo = process.env.VERCEL_ENV === 'preview'
+      ? [{ source: '/', destination: '/crm/login', permanent: false }, { source: '/login', destination: '/crm/login', permanent: false }]
+      : [];
     return [
+      ...previewDemo,
       { source: '/offline/final', destination: '/offline/final/index.html', permanent: false },
       { source: '/offline/final/', destination: '/offline/final/index.html', permanent: false },
       { source: '/offline/template', destination: '/offline/template/index.html', permanent: false },
