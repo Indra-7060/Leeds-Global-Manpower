@@ -36,9 +36,10 @@ function NewLead({ onClose, onSaved }) {
   const [reqs, setReqs] = useState([{ trade: '', quantity: 1 }]);
   const [notes, setNotes] = useState('');
   const [err, setErr] = useState(null);
-  const save = async () => { try { onSaved(await api.post('/leads', { clientId: company.clientId, notes: notes || undefined, requirements: cleanReq(reqs) })); } catch (e) { setErr(e); } };
+  const [busy, setBusy] = useState(false);
+  const save = async () => { if (busy) return; setBusy(true); try { onSaved(await api.post('/leads', { clientId: company.clientId, notes: notes || undefined, requirements: cleanReq(reqs) })); } catch (e) { setErr(e); } finally { setBusy(false); } };
   return (
-    <Modal wide open onClose={onClose} title="New lead (requirement received by phone / e-mail)" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Create lead</Button></>}>
+    <Modal wide open onClose={onClose} title="New lead (requirement received by phone / e-mail)" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Create lead</Button></>}>
       <div className="flex flex-col gap-4">
         <CompanyPicker value={company} onChange={setCompany} label="Existing company" mustExist />
         <RequirementsEditor rows={reqs} onChange={setReqs} errors={err?.fields || {}} atLeastOne />

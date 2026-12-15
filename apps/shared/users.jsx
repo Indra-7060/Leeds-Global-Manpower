@@ -51,7 +51,7 @@ function UserForm({ user, roles, onClose, onSaved, onReset }) {
     <Modal open onClose={onClose} title={isNew ? 'Add user' : user.placeholder ? `Fill executive slot #${user.executiveNo}` : `Edit ${user.name}`}
       footer={<>{!isNew && !user.placeholder && <Button variant="ghost" onClick={() => onReset(user)}>Create reset link</Button>}<Button variant="secondary" onClick={onClose}>Cancel</Button><Button form="userform" type="submit" loading={busy}>Save</Button></>}>
       {user.placeholder && <p className="mb-4 rounded-xl bg-gold-l px-3 py-2 text-sm text-warn">This is a reserved slot. Enter the real executive’s details provided by the client; a temporary password will be generated.</p>}
-      <form id="userform" onSubmit={save} className="grid gap-4 sm:grid-cols-2">
+      <form id="userform" noValidate onSubmit={save} className="grid gap-4 sm:grid-cols-2">
         <Input label="Full name" required className="sm:col-span-2" {...f.bind('name')} />
         <Input label="E-mail" type="email" required {...f.bind('email')} />
         <Input label="Username" hint="Optional, for sign-in" {...f.bind('username')} />

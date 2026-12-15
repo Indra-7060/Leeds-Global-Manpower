@@ -71,7 +71,7 @@ r.put('/:id', async (req, res) => {
   adminOnly(req, 'correct');
   const a = await prisma.attendance.findFirst({ where: { id: intId(req.params.id), workspace: req.ws }, include: { user: { select: { name: true } } } });
   if (!a) throw notFound('Attendance not found');
-  const x = parse(z.object({ checkInTime: time().optional(), checkOutTime: time().optional(), status: z.enum(['PRESENT', 'LEAVE', 'ABSENT']).optional(), notes: optStr(500), reason: optStr(190) }), req.body);
+  const x = parse(z.object({ checkInTime: time().optional(), checkOutTime: time().optional(), status: z.enum(['PRESENT', 'LEAVE', 'ABSENT']).optional(), notes: optStr(500), reason: z.string({ message: 'Enter the reason for the correction.' }).trim().min(1, 'Enter the reason for the correction.').max(190) }), req.body);
   const d = iso(a.workDate);
   const data: any = { status: x.status, notes: x.notes };
   if (x.checkInTime) data.checkInAt = localToUtc(d, x.checkInTime);

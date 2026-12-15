@@ -5,6 +5,9 @@ import { isSessionEnded } from './api';
 import { Button, Card, CardBody, ErrorBox, Input, Loading, useForm, useToast } from './ui';
 
 const Ctx = createContext(null);
+/** Per-sign-in choices kept in sessionStorage under 'lgm.' (e.g. reminders closed with "Close") end with the sign-in. */
+const clearSignInState = () => { try { Object.keys(sessionStorage).filter((k) => k.startsWith('lgm.')).forEach((k) => sessionStorage.removeItem(k)); } catch { /* storage unavailable */ } };
+
 export function AuthProvider({ api, children }) {
   const [state, setState] = useState({ user: null, ready: false, startError: null });
   useEffect(() => connectRealtime(api), [api]);
@@ -20,9 +23,9 @@ export function AuthProvider({ api, children }) {
   }, [api, start]);
   const login = useCallback(async (identifier, password) => {
     const b = await api.request('POST', '/auth/login', { identifier, password });
-    api.setToken(b.accessToken); setState({ user: b.user, ready: true }); return b.user;
+    clearSignInState(); api.setToken(b.accessToken); setState({ user: b.user, ready: true }); return b.user;
   }, [api]);
-  const logout = useCallback(async () => { try { await api.post('/auth/logout'); } finally { api.setToken(null); setState({ user: null, ready: true }); } }, [api]);
+  const logout = useCallback(async () => { try { await api.post('/auth/logout'); } finally { clearSignInState(); api.setToken(null); setState({ user: null, ready: true }); } }, [api]);
   const reloadUser = useCallback(async () => { const b = await api.get('/auth/me'); setState({ user: b.user, ready: true }); }, [api]);
   return <Ctx.Provider value={{ api, ...state, retryStart: start, login, logout, reloadUser, can: (p) => !!state.user?.permissions?.includes(p),
     // money shown inside another module's screens: erp.finance AND (md / nitija / staff) its money module not closed by the MD.

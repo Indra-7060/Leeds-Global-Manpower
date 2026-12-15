@@ -44,7 +44,8 @@ export function CompanyForm({ company, onClose, onSaved }) {
   const [err, setErr] = useState(null); const [fields, setFields] = useState({});
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const save = async () => {
-    const body = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== ''));
+    // new company: leave blanks out; edit: send every field so a cleared one is removed (assignedToId only when chosen)
+    const body = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== '' || (company && k !== 'assignedToId')));
     try { onSaved(company ? await api.put(`/companies/${company.id}`, body) : await api.post('/companies', body)); } catch (e) { setErr(e); setFields(e.fields || {}); }
   };
   return (

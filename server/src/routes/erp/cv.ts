@@ -197,6 +197,10 @@ r.post('/submissions', async (req, res) => {
   const cands = await prisma.candidate.findMany({ where: { id: { in: x.candidateIds }, workspace: req.ws, orderId: order.id } });
   if (cands.length !== new Set(x.candidateIds).size) throw badRequest('All candidates must belong to this order');
   const s = await prisma.$transaction(async (tx) => {
+    // a CV already with the client (no decision yet, or shortlisted) is not sent again for the same order
+    await tx.$queryRaw`SELECT id FROM orders WHERE id = ${order.id} FOR UPDATE`;
+    const already = await tx.cvSubmissionItem.findMany({ where: { candidateId: { in: cands.map((c) => c.id) }, decision: { in: ['PENDING', 'SHORTLISTED'] }, submission: { orderId: order.id } }, include: { candidate: { select: { code: true, name: true } }, submission: { select: { code: true } } } });
+    if (already.length) throw conflict(`Already submitted to the client: ${already.map((i) => `${i.candidate.name} (${i.candidate.code}, ${i.submission.code})`).join(', ')}.`, { candidateIds: 'Already submitted' });
     const code = await nextCode(tx, req.ws, 'cvsubmission', 'CS', (c) => tx.cvSubmission.findUnique({ where: { workspace_code: { workspace: req.ws, code: c } } }));
     const s = await tx.cvSubmission.create({ data: { workspace: req.ws, code, orderId: order.id, clientId: order.clientId, method: x.method || 'Email', notes: x.notes ?? '', submittedAt: x.submittedAt ? dateOnly(x.submittedAt)! : new Date(), createdById: req.user.id } });
     for (const c of cands) {
@@ -215,6 +219,7 @@ r.put('/submissions/:id/items/:itemId', async (req, res) => {
   const x = parse(z.object({ decision: z.enum(['PENDING', 'SHORTLISTED', 'REJECTED']), note: optStr(190) }), req.body);
   const it = await prisma.cvSubmissionItem.findFirst({ where: { id: intId(req.params.itemId), submissionId: s.id }, include: { candidate: true } });
   if (!it) throw notFound('Item not found');
+  if (it.decision === 'REJECTED' && x.decision !== 'REJECTED') throw conflict('The client rejected this CV and the candidate was marked Rejected. The decision cannot be changed.');
   await prisma.$transaction(async (tx) => {
     await tx.cvSubmissionItem.update({ where: { id: it.id }, data: { decision: x.decision, note: x.note ?? '' } });
     await tx.cvSubmission.update({ where: { id: s.id }, data: { status: 'FEEDBACK' } });

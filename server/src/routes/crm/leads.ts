@@ -60,7 +60,7 @@ r.put('/:id', async (req, res) => {
   if (!['NOT_SENT', 'RETURNED'].includes(l.transferStatus)) throw conflict('This lead is with the recruitment team and can no longer be edited here');
   const x = parse(z.object({ title: optStr(190), notes: optStr(20000), requirements: z.array(requirementBody).min(1).max(50).optional() }), req.body);
   await prisma.$transaction(async (tx) => {
-    await tx.lead.update({ where: { id: l.id }, data: { title: x.title ?? l.title, notes: x.notes ?? l.notes } });
+    await tx.lead.update({ where: { id: l.id }, data: { title: x.title ?? (x.requirements ? x.requirements.map((q) => `${q.quantity} × ${q.trade}`).join(', ').slice(0, 190) : l.title), notes: x.notes ?? l.notes } });
     if (x.requirements) {
       await tx.leadRequirement.deleteMany({ where: { leadId: l.id, orderId: null } });
       for (const q of x.requirements) await tx.leadRequirement.create({ data: { ...reqData(q), workspace: req.ws, clientId: l.clientId, leadId: l.id, visitId: l.visit?.id ?? null } });

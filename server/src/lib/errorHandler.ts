@@ -26,7 +26,13 @@ export function errorHandler(err: any, req: Request, res: Response, _next: NextF
   if (err instanceof AppError) return res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
   if (err instanceof multer.MulterError) return res.status(400).json({ error: { code: 'UPLOAD_ERROR', message: err.code === 'LIMIT_FILE_SIZE' ? 'File is too large' : err.message } });
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
-    if (err.code === 'P2002') return res.status(409).json({ error: { code: 'DUPLICATE', message: 'A record with the same unique value already exists' } });
+    if (err.code === 'P2002') { // name the field when the unique index tells which one (e.g. a user's e-mail), so the form can mark it
+      const where = `${JSON.stringify((err.meta as any)?.target ?? '')} ${err.message}`;
+      const field = (['email', 'username', 'executiveNo'] as const).find((k) => where.includes(k));
+      const label = { email: 'This e-mail', username: 'This username', executiveNo: 'This executive number' } as const;
+      const message = field ? `${label[field]} is already used by another record.` : 'A record with the same unique value already exists';
+      return res.status(409).json({ error: { code: 'DUPLICATE', message, ...(field ? { details: { [field]: message } } : {}) } });
+    }
     if (err.code === 'P2025') return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Record not found' } });
     if (err.code === 'P2003') return res.status(409).json({ error: { code: 'IN_USE', message: 'This record is linked to other records and cannot be changed or deleted' } });
   }

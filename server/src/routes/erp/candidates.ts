@@ -88,6 +88,19 @@ r.put('/:id/process', async (req, res) => {
   const data: any = {};
   for (const [k, v] of Object.entries(x)) if (v !== undefined) data[k] = k.endsWith('Date') ? dateOnly(v as any) : v;
   const out = await prisma.$transaction(async (tx) => {
+    // a step can be done only after the worker was selected and accepted the offer (later steps may be done in the order they happen,
+    // as in the original system), deployment needs arrival, and a completed step is not reopened by mistake (only the Managing Director may)
+    await tx.$queryRaw`SELECT id FROM candidates WHERE id = ${c.id} FOR UPDATE`;
+    const before: Record<string, any> = (await tx.candidateProcess.findUnique({ where: { candidateId: c.id } })) ?? {};
+    const after: Record<string, any> = { ...before, ...data };
+    const errs: Record<string, string> = {};
+    PROCESS_STEPS.forEach((s, i) => {
+      if (before[s.status] === 'DONE' && after[s.status] !== 'DONE' && req.user.role !== 'md') errs[s.status] = `${s.label} is already completed. Only the Managing Director can reopen a completed step.`;
+      const needs = s.key === 'OFFER' ? ['INTERVIEW'] : s.key === 'INTERVIEW' ? [] : s.key === 'DEPLOYED' ? ['INTERVIEW', 'OFFER', 'ARRIVAL'] : ['INTERVIEW', 'OFFER'];
+      const open = PROCESS_STEPS.slice(0, i).find((e) => needs.includes(e.key) && after[e.status] !== 'DONE');
+      if (after[s.status] === 'DONE' && before[s.status] !== 'DONE' && open) errs[s.status] = `Complete ${open.label} before marking ${s.label} as done.`;
+    });
+    if (Object.keys(errs).length) throw badRequest(Object.values(errs)[0], errs);
     let p = await tx.candidateProcess.upsert({ where: { candidateId: c.id }, create: { workspace: req.ws, candidateId: c.id, ...data }, update: data });
     p = await tx.candidateProcess.update({ where: { id: p.id }, data: { currentStep: currentStep(p) } });
     const extra: any = {};

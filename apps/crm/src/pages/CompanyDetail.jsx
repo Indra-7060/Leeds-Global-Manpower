@@ -59,10 +59,11 @@ function ContactForm({ companyId, contact, canRemove, onClose, onSaved }) {
   const [v, setV] = useState({ name: contact.name || '', designation: contact.designation || '', phone: contact.phone || '', email: contact.email || '', isPrimary: !!contact.isPrimary });
   const [err, setErr] = useState(null);
   const set = (k) => (e) => setV({ ...v, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
-  const save = async () => { try { const b = { ...v, email: v.email || undefined }; contact.id ? await api.put(`/companies/${companyId}/contacts/${contact.id}`, b) : await api.post(`/companies/${companyId}/contacts`, b); toast('Contact saved'); onSaved(); } catch (e) { setErr(e); } };
+  const [busy, setBusy] = useState(false);
+  const save = async () => { if (busy) return; setBusy(true); try { const b = { ...v, email: v.email || undefined, isPrimary: v.isPrimary || (contact.id ? false : undefined) }; contact.id ? await api.put(`/companies/${companyId}/contacts/${contact.id}`, b) : await api.post(`/companies/${companyId}/contacts`, b); toast('Contact saved'); onSaved(); } catch (e) { setErr(e); } finally { setBusy(false); } };
   const remove = async () => { if (!confirm(`Remove ${contact.name}?`)) return; try { await api.del(`/companies/${companyId}/contacts/${contact.id}`); onSaved(); } catch (e) { setErr(e); } };
   return (
-    <Modal open onClose={onClose} title={contact.id ? 'Edit contact' : 'Add contact'} footer={<>{contact.id && canRemove && <Button variant="ghost" onClick={remove}>Remove</Button>}<Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={contact.id ? 'Edit contact' : 'Add contact'} footer={<>{contact.id && canRemove && <Button variant="ghost" onClick={remove}>Remove</Button>}<Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Name" required value={v.name} onChange={set('name')} error={err?.fields?.name} />
         <Input label="Designation" value={v.designation} onChange={set('designation')} />

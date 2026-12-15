@@ -3,6 +3,7 @@ import { prisma, Prisma } from '../db';
 import { dateOnly, localDate } from '../lib/dates';
 import { AppError, conflict, notFound, badRequest } from '../lib/errors';
 import { nextCode } from './numbering';
+import { assertActiveCompany } from './archive';
 import { notifyUser, notifyRoles } from './notify';
 import { audit } from './audit';
 import { emitApp } from './sockets';
@@ -26,6 +27,7 @@ export async function sendToErp(req: Request, leadId: number) {
   if (lead.transferStatus === 'TRANSFERRED') throw conflict('This lead has already been converted into an order');
   if (lead.transferStatus === 'PENDING') throw conflict('This lead is already waiting with the recruitment team');
   if (!lead.requirements.length) throw badRequest('Add at least one manpower requirement before sending the lead');
+  assertActiveCompany(lead.client); // an archived company takes no new work (same rule as new leads, visits and follow-ups)
   await prisma.$transaction(async (tx) => {
     // Conditional update = no double send even with two clicks at the same moment.
     const n = await tx.lead.updateMany({ where: { id: lead.id, transferStatus: { in: ['NOT_SENT', 'RETURNED', 'FAILED'] } }, data: { transferStatus: 'PENDING', sentAt: new Date(), lastError: null } });

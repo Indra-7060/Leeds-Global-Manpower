@@ -78,7 +78,7 @@ r.get('/performance', requirePerm('crm.access'), async (req, res) => {
     prisma.attendance.findMany({ where: { workspace: req.ws, userId: { in: ids }, workDate: { gte: dFrom, lte: dTo } } }),
     prisma.visit.findMany({ where: { workspace: req.ws, userId: { in: ids }, date: { gte: dFrom, lte: dTo }, status: 'COMPLETED' }, select: { userId: true, clientId: true, outcome: true, checkInAt: true, checkOutAt: true } }),
     prisma.followUp.groupBy({ by: ['assignedToId'], where: { workspace: req.ws, assignedToId: { in: ids }, status: 'COMPLETED', completedAt: { gte: tFrom, lt: tTo } }, _count: { _all: true } }),
-    prisma.followUp.groupBy({ by: ['assignedToId'], where: { workspace: req.ws, assignedToId: { in: ids }, status: { in: ['PENDING', 'SNOOZED'] }, dueAt: { lt: new Date() } }, _count: { _all: true } }),
+    prisma.followUp.groupBy({ by: ['assignedToId'], where: { workspace: req.ws, assignedToId: { in: ids }, status: { in: ['PENDING', 'SNOOZED'] }, dueAt: { lt: localToUtc(localDate(), '00:00') } }, _count: { _all: true } }),
     prisma.lead.findMany({ where: { workspace: req.ws, executiveId: { in: ids }, createdAt: { gte: tFrom, lt: tTo } }, select: { executiveId: true, requirements: { select: { quantity: true } } } }),
     prisma.lead.groupBy({ by: ['executiveId'], where: { workspace: req.ws, executiveId: { in: ids }, transferredAt: { gte: tFrom, lt: tTo } }, _count: { _all: true } }),
   ]);

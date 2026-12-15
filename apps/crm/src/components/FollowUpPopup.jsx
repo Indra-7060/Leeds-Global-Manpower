@@ -24,8 +24,11 @@ export function FollowUpPopup() {
   }).catch(() => {}), []);
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
   useRealtime(['followup:changed', 'notification'], load);
+  // wait while another dialog (a form being filled in) is open, instead of opening on top of it
+  const [otherOpen, setOtherOpen] = useState(false);
+  useEffect(() => { const t = setInterval(() => setOtherOpen(!!document.querySelector('[role=dialog]:not([aria-label^="🔔"])')), 1000); return () => clearInterval(t); }, []);
   const f = items[0];
-  if (!f) return null;
+  if (!f || otherOpen) return null;
   const next = () => { setDone(null); setLater(''); setItems((x) => x.slice(1)); };
   const close = () => { sessionStorage.setItem(KEY, JSON.stringify([...closedIds(), `${f.id}@${f.dueAt}`])); next(); };
   const run = async (fn, msg) => { setBusy(true); try { await fn(); toast(msg); next(); load(); } catch (e) { toast.error(e); } finally { setBusy(false); } };

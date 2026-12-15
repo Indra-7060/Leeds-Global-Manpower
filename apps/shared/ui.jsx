@@ -130,7 +130,24 @@ export function Field({ label, error, hint, required, children, className, missi
     REQUIRED.add(reg);
     return () => { REQUIRED.delete(reg); el?.removeEventListener('input', sync); el?.removeEventListener('change', sync); };
   }, [required, id]);
-  const err = error || (required && shown && empty ? missingText || `${fieldName(name ?? label)} is required.` : null);
+  // a server message for this field ends when the user changes the field (it no longer describes the value),
+  // and the first field the server rejected is focused, like the first empty required field
+  const [stale, setStale] = useState(null);
+  const errRef = useRef(error); errRef.current = error;
+  useEffect(() => {
+    const el = box.current; const edit = () => { if (errRef.current) { setStale(errRef.current); setShown(true); } };
+    el?.addEventListener('input', edit); el?.addEventListener('change', edit);
+    return () => { el?.removeEventListener('input', edit); el?.removeEventListener('change', edit); };
+  }, []);
+  useEffect(() => {
+    if (!error) { setStale(null); return; }
+    const el = box.current; const scope = el && (actionScope(el) || el.closest('main'));
+    if (!scope || scope.querySelector('[data-invalid]') !== el) return;
+    const ctl = el.querySelector(`[id="${id}"]`) || el.querySelector('input,select,textarea');
+    if (ctl && document.activeElement !== ctl) { ctl.scrollIntoView({ block: 'center' }); ctl.focus({ preventScroll: true }); }
+  }, [error, id]);
+  const serverErr = error && error !== stale ? error : null;
+  const err = serverErr || (required && shown && empty ? missingText || `${fieldName(name ?? label)} is required.` : null);
   const child = typeof children === 'function' ? children(id, err) : children;
   return (
     <div ref={box} data-invalid={err ? '' : undefined} className={cx('flex flex-col gap-1.5', className)}>

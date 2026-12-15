@@ -31,7 +31,7 @@ export default function Submissions() {
               <ul className="divide-y divide-line">{s.items.map((it) => (
                 <li key={it.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <Link to={`/candidates/${it.candidate.id}`} className="min-w-0"><b>{it.candidate.name}</b> <span className="text-xs text-muted">{it.candidate.code}</span> <StageBadge stage={it.candidate.status} /></Link>
-                  <div className="flex gap-1">{['PENDING', 'SHORTLISTED', 'REJECTED'].map((d) => <Button key={d} size="sm" variant={it.decision === d ? (d === 'REJECTED' ? 'danger' : 'primary') : 'ghost'} onClick={() => it.decision !== d && decide(s, it, d)}>{d.toLowerCase()}</Button>)}</div>
+                  <div className="flex gap-1">{['PENDING', 'SHORTLISTED', 'REJECTED'].map((d) => <Button key={d} size="sm" variant={it.decision === d ? (d === 'REJECTED' ? 'danger' : 'primary') : 'ghost'} disabled={it.decision === 'REJECTED' && d !== 'REJECTED'} title={it.decision === 'REJECTED' && d !== 'REJECTED' ? 'The client rejected this CV – the decision is final' : undefined} onClick={() => it.decision !== d && (d !== 'REJECTED' || confirm(`Record that the client rejected ${it.candidate.name}? The candidate will be marked Rejected and this cannot be undone.`)) && decide(s, it, d)}>{d.toLowerCase()}</Button>)}</div>
                 </li>))}</ul>
               {s.notes && <p className="mt-2 text-sm text-ink-2">{s.notes}</p>}
             </Section>

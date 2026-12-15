@@ -37,7 +37,7 @@ export default function CvIntake() {
           <Button variant="secondary" onClick={() => setManual(true)}>Enter CV manually</Button>
         </CardBody></Card>
       </div>
-      {result && <div className="mb-4 rounded-2xl border border-ok/30 bg-ok-l p-3 text-sm">{result.messages !== undefined && `${result.messages} message(s) read · `}<b>{result.created} CV(s) added</b>{result.duplicates ? ` · ${result.duplicates} duplicate(s) skipped` : ''}{result.errors?.length ? <ul className="mt-1 text-bad">{result.errors.map((e) => <li key={e}>{e}</li>)}</ul> : null}</div>}
+      {result && <div className="mb-4 rounded-2xl border border-ok/30 bg-ok-l p-3 text-sm">{result.messages !== undefined && `${result.messages} message(s) read · `}<b>{result.created} CV(s) added</b>{result.duplicates ? ` · ${result.duplicates} duplicate(s) skipped` : ''}{result.skipped ? ` · ${result.skipped} message(s) had no CV attachment (PDF, Word or image) and were skipped` : ''}{result.errors?.length ? <ul className="mt-1 text-bad">{result.errors.map((e) => <li key={e}>{e}</li>)}</ul> : null}</div>}
       <Tabs value={q.status} onChange={(status) => setQ({ ...q, status, page: 1 })} tabs={[['Needs review', 'To review'], ['Reviewed', 'Reviewed'], ['Candidate created', 'Candidate created'], ['Ignored', 'Ignored'], ['', 'All']]} />
       <Card className="mb-4"><CardBody><Input label="Search" placeholder="Name, passport, file or sender" value={q.q} onChange={(e) => setQ({ ...q, q: e.target.value, page: 1 })} /></CardBody></Card>
       <ErrorBox error={rows.error} />

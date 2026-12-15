@@ -456,11 +456,13 @@ r.post('/fees/:id/receipts', requirePerm('erp.finance'), async (req, res) => {
   const id = intId(req.params.id);
   const x = parse(receiptBody, req.body);
   const out = await prisma.$transaction(async (tx) => {
+    // lock first: a read before the lock would fix the transaction's snapshot and hide a receipt saved at the same moment (overpayment)
+    await lockFee(tx, id);
     const f = await tx.placementFee.findFirst({ where: { id, workspace: req.ws }, include: { placement: { include: { vacancy: { include: { client: { select: { name: true } } } } } } } });
     if (!f) throw notFound('Placement fee not found.');
     assertActivePlacement(f.placement);
     if (!f.placement.joiningDate) { const m = 'Joining is not confirmed yet — no fee can be received before the candidate joins.'; throw conflict(m, { placementFeeId: m }); }
-    await lockFee(tx, f.id);
+    if (x.date < iso(f.placement.joiningDate)) { const m = `The receipt date cannot be before the confirmed joining date (${iso(f.placement.joiningDate)}).`; throw fields(m, { date: m }); }
     const payments = await tx.receivablePayment.findMany({ where: { placementFeeId: f.id }, select: { direction: true, amount: true } });
     const outstanding = V.round2(n(f.feeAmount) - n(f.creditNote) - paidOf(payments));
     if (x.amount > outstanding + 0.001) { const m = `Only QAR ${outstanding} is outstanding on this fee.`; throw fields(m, { amount: m }); }

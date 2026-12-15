@@ -216,6 +216,7 @@ function validate(input: Record<string, unknown>, editing: boolean) {
   // orders are Blue-Collar company orders: a sponsor's (domestic) contract has no order to link
   if (dom && x.orderId) throw one('orderId', 'Domestic contracts cannot be linked to an order — remove the order.');
   if (x.signedDate && x.expiryDate && x.expiryDate < x.signedDate) throw one('expiryDate', 'Expiry cannot be before the signed date.');
+  if (x.effectiveDate && x.expiryDate && x.expiryDate < x.effectiveDate) throw one('expiryDate', 'Expiry cannot be before the effective date.');
   return x;
 }
 type ContractRow = NonNullable<Awaited<ReturnType<typeof prisma.contract.findFirst>>>;

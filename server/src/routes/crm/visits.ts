@@ -87,8 +87,9 @@ async function applyReport(tx: Tx, req: any, visit: any, x: Report, extra: Recor
   if (x.contact?.name) {
     const existing: any = await tx.clientContact.findFirst({ where: { clientId: visit.clientId, name: x.contact.name } });
     if (existing) {
+      // a field left blank in the check-out form keeps the contact's saved value (it is not prefilled there)
       const d: any = { designation: x.contact.designation, phone: x.contact.phone, email: x.contact.email };
-      Object.keys(d).forEach((k) => (d[k] === undefined || (!owner && shown(existing[k]) !== '—')) && delete d[k]); // not their company: fill blanks only
+      Object.keys(d).forEach((k) => (d[k] === undefined || d[k] === '' || (!owner && shown(existing[k]) !== '—')) && delete d[k]); // not their company: fill blanks only
       const changes = Object.keys(d).filter((k) => shown(existing[k]) !== shown(d[k])).map((k) => `${k === 'email' ? 'e-mail' : k}: ${shown(existing[k])} → ${shown(d[k])}`);
       if (changes.length) {
         await tx.clientContact.update({ where: { id: existing.id }, data: d });

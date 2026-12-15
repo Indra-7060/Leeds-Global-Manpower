@@ -80,7 +80,7 @@ function Tracker({ candidate, steps, statuses, onSaved, onUpload }) {
             <div className="mb-2 flex items-center justify-between gap-2"><b className="text-sm">{i + 1}. {s.label}</b><StepBadge status={candidate.process?.[s.status]} /></div>
             <div className="grid grid-cols-2 gap-2">
               <Input aria-label={`${s.label} date`} type="date" disabled={closed} value={v[s.date]} onChange={(e) => setV({ ...v, [s.date]: e.target.value })} />
-              <Select aria-label={`${s.label} status`} disabled={closed} options={statuses.map((k) => [k, k ? label(k) : '—'])} value={v[s.status]} onChange={(e) => setV({ ...v, [s.status]: e.target.value })} />
+              <Select aria-label={`${s.label} status`} disabled={closed} options={statuses.map((k) => [k, k ? label(k) : '—'])} value={v[s.status]} onChange={(e) => setV({ ...v, [s.status]: e.target.value })} error={err?.fields?.[s.status]} />
             </div>
             {(STEP_DOCS[s.key] || []).map((cat) => {
               const d = docOf(cat);

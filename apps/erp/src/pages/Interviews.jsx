@@ -71,10 +71,10 @@ export function InterviewForm({ interview, order: fixedOrder, onClose, onSaved }
           </> : <>
             <Input label="City" required value={v.city} onChange={set('city')} error={f.city} />
             <Input label="Venue" value={v.venue} onChange={set('venue')} />
-            <Input label="Our person travelling" value={v.assignedPerson} onChange={set('assignedPerson')} />
-            <Input label="Travel from" type="date" value={v.travelFrom} onChange={set('travelFrom')} />
-            <Input label="Travel to" type="date" value={v.travelTo} onChange={set('travelTo')} />
-            {fin && <><Input label="Travel cost (QAR)" type="number" min="0" value={v.travelCost} onChange={set('travelCost')} /><Input label="Other expenses" type="number" min="0" value={v.otherExpenses} onChange={set('otherExpenses')} /></>}
+            <Input label="Our person travelling" value={v.assignedPerson} onChange={set('assignedPerson')} error={f.assignedPerson} />
+            <Input label="Travel from" type="date" value={v.travelFrom} onChange={set('travelFrom')} error={f.travelFrom} />
+            <Input label="Travel to" type="date" value={v.travelTo} onChange={set('travelTo')} error={f.travelTo} />
+            {fin && <><Input label="Travel cost (QAR)" type="number" min="0" value={v.travelCost} onChange={set('travelCost')} error={f.travelCost} /><Input label="Other expenses" type="number" min="0" value={v.otherExpenses} onChange={set('otherExpenses')} error={f.otherExpenses} /></>}
           </>}
           <Textarea label="Notes" className="col-span-2 md:col-span-4" value={v.notes} onChange={set('notes')} />
           {interview && <Textarea label="Client feedback" className="col-span-2 md:col-span-4" value={v.feedback} onChange={set('feedback')} />}

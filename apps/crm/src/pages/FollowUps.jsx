@@ -71,15 +71,17 @@ function FollowUpAction({ act, onClose, onDone }) {
   const [outcome, setOutcome] = useState('');
   const [next, setNext] = useState({ type: act.kind === 'complete' ? 'NONE' : '', dueAt: '', note: '' });
   const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
   const save = async () => {
+    if (busy) return; setBusy(true);
     try {
       if (act.kind === 'complete') await api.post(`/follow-ups/${act.f.id}/complete`, { outcome, next: next.type && next.type !== 'NONE' ? next : undefined });
       else await api.post(`/follow-ups/${act.f.id}/reschedule`, next);
       onDone();
-    } catch (e) { setErr(e); }
+    } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title={act.kind === 'complete' ? `Follow-up done · ${act.f.client.name}` : `Reschedule · ${act.f.client.name}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title={act.kind === 'complete' ? `Follow-up done · ${act.f.client.name}` : `Reschedule · ${act.f.client.name}`} footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       <div className="flex flex-col gap-4">
         {act.kind === 'complete' && <Textarea label="What happened?" required value={outcome} onChange={(e) => setOutcome(e.target.value)} />}
         <div><div className="mb-2 text-sm font-semibold text-ink-2">{act.kind === 'complete' ? 'Next follow-up' : 'New time'}</div><FollowUpPicker value={next} onChange={setNext} allowNone={act.kind === 'complete'} required={act.kind !== 'complete'} /></div>
@@ -92,9 +94,10 @@ function NewFollowUp({ onClose, onDone }) {
   const [company, setCompany] = useState({ clientId: null, name: '' });
   const [f, setF] = useState({ type: '', dueAt: '', note: '' });
   const [err, setErr] = useState(null);
-  const save = async () => { try { await api.post('/follow-ups', { clientId: company.clientId, ...f }); onDone(); } catch (e) { setErr(e); } };
+  const [busy, setBusy] = useState(false);
+  const save = async () => { if (busy) return; setBusy(true); try { await api.post('/follow-ups', { clientId: company.clientId, ...f }); onDone(); } catch (e) { setErr(e); } finally { setBusy(false); } };
   return (
-    <Modal open onClose={onClose} title="New follow-up" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={onClose} title="New follow-up" footer={<><Button safe variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={save}>Save</Button></>}>
       <div className="flex flex-col gap-4">
         <CompanyPicker value={company} onChange={setCompany} label="Existing company" mustExist />
         {company.name && !company.clientId && <p className="text-xs text-warn">Pick a company from the list. New companies are added through a visit or the Companies page.</p>}

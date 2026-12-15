@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '../db';
@@ -47,7 +47,9 @@ export function authRouter(app: App) {
     return { session: s, accessToken: signAccessToken(user, app) };
   }
 
-  const limiter = rateLimit({ windowMs: 15 * 60_000, limit: env.NODE_ENV === 'test' ? 1000 : 20, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Please wait a few minutes.' } } });
+  // counted per network address AND account: a whole office behind one address does not lock each other out (accounts also lock after repeated wrong passwords)
+  const limiter = rateLimit({ windowMs: 15 * 60_000, limit: env.NODE_ENV === 'test' ? 1000 : 20,
+    keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${String(req.body?.identifier ?? req.body?.token ?? '').trim().toLowerCase().slice(0, 190)}`, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Please wait a few minutes.' } } });
 
   r.post('/login', limiter, async (req, res) => {
     checkOrigin(req);

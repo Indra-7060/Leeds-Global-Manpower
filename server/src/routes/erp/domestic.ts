@@ -69,7 +69,8 @@ r.get('/summary', async (req, res) => {
   const idx = (s: string) => STATUSES.indexOf(s);
   const g = cases.filter((c) => c.handoverDate).map((c) => guaranteeOf(c.handoverDate, t).state);
   const out: Record<string, unknown> = {
-    cases: cases.length, enquiries: cases.filter((c) => c.status === 'Customer Enquiry').length, // only cases still at the enquiry stage (no inflated stats) profilesShared: cases.filter((c) => idx(c.status) >= 1).length,
+    cases: cases.length, enquiries: cases.filter((c) => c.status === 'Customer Enquiry').length, // only cases still at the enquiry stage (no inflated stats)
+    profilesShared: cases.filter((c) => idx(c.status) >= 1).length,
     visaCases: cases.filter((c) => c.status === 'Visa & Travel').length,
     handovers: cases.filter((c) => ['Arrival / Handover', 'Guarantee / Complaints'].includes(c.status)).length,
     guarantees: { active: g.filter((s) => s === 'Active').length, expiringSoon: g.filter((s) => s === 'Expiring soon').length, expired: g.filter((s) => s === 'Expired').length },
@@ -464,6 +465,7 @@ r.post('/:id/payments', async (req, res) => {
   assertActive(c);
   const x = parse(paymentBody, req.body);
   const pay = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM domestic_cases WHERE id = ${c.id} FOR UPDATE`; // one payment at a time per case: the refund limit holds with simultaneous saves
     await checkPayment(tx, c.id, x);
     const receiptNo = x.direction === 'Incoming' ? await nextCode(tx, req.ws, 'receipt', 'RC', (k) => tx.receivablePayment.findFirst({ where: { workspace: req.ws, receiptNo: k } })) : '';
     const amount = money(x.amount);
@@ -483,6 +485,7 @@ r.put('/:id/payments/:pid', async (req, res) => {
   assertActive(c); // an archived case's money record is frozen, like new payments (restore the case first)
   const x = parse(paymentBody, req.body);
   const u = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM domestic_cases WHERE id = ${c.id} FOR UPDATE`;
     await checkPayment(tx, c.id, x, p.id);
     const amount = money(x.amount);
     // a correction that turns it into an Incoming payment gets a receipt number (the existing number is always kept)
