@@ -167,14 +167,17 @@ export function useForm(initial) {
 // ───────── modal / drawer ─────────
 export function Modal({ open, onClose, title, children, footer, wide }) {
   const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  // runs only when the dialog opens: a refresh of the page behind it must not pull focus away from the field in use
   useEffect(() => {
-    if (!open) return;
-    const k = (e) => e.key === 'Escape' && onClose?.();
+    if (!open) return undefined;
+    const k = (e) => e.key === 'Escape' && closeRef.current?.();
     document.addEventListener('keydown', k);
     document.body.style.overflow = 'hidden';
     ref.current?.querySelector('input,select,textarea,button')?.focus();
     return () => { document.removeEventListener('keydown', k); document.body.style.overflow = ''; };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
