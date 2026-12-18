@@ -21,5 +21,7 @@ for (const site of ['crm', 'erp']) {
     VITE_API_URL: '', // same origin
     VITE_REALTIME: onVercel ? 'poll' : (process.env.VITE_REALTIME ?? ''),
     VITE_UPLOAD_MODE: process.env.UPLOAD_DRIVER === 'blob' ? 'blob' : '',
+    // Production keeps the earlier ERP reachable from the common sign-in page (next.config.ts: /login?classic=1)
+    VITE_CLASSIC_ERP: process.env.VERCEL_ENV === 'production' ? '1' : (process.env.VITE_CLASSIC_ERP ?? ''),
   });
 }

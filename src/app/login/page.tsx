@@ -37,6 +37,7 @@ export default async function LoginPage() {
           <h1 style={{ fontSize: 26, margin: '6px 0 6px', letterSpacing: '-.02em' }}>Sign in</h1>
           <p className="muted" style={{ marginTop: 0 }}>Use the account created for you by the Managing Director.</p>
           <LoginForm />
+          <p className="muted" style={{ fontSize: 13, marginTop: 16 }}>New version: <a href="/crm/login">Marketing CRM</a> · <a href="/erp/login">Recruitment ERP</a></p>
         </div>
       </main>
     </div>

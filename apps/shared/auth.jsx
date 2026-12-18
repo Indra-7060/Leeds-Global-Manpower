@@ -95,6 +95,9 @@ export function LoginPage({ title, subtitle, accent = 'Marketing CRM', otherSite
               <Button type="submit" size="lg" loading={busy}>Sign in</Button>
             </form>
             <p className="mt-6 text-xs text-muted">Forgot your password? Ask your administrator for a reset link.{otherSite && <> · {otherSite}</>}</p>
+            {import.meta.env.VITE_CLASSIC_ERP === '1' && (
+              <p className="mt-2 text-xs text-muted">Looking for the earlier ERP? <a className="font-semibold text-primary-d hover:underline" href="/login?classic=1">Open Classic ERP</a></p>
+            )}
           </CardBody>
         </Card>
       </div>

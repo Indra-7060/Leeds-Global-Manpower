@@ -21,12 +21,23 @@ const nextConfig: NextConfig = {
   // (redirects, not rewrites: the apps use relative script paths, so the address must end in index.html)
   async redirects() {
     // Vercel previews are the client demo: the site's own address and /login open the common sign-in page with the
-    // Marketing CRM / Recruitment ERP switch (the query string, e.g. ?_vercel_share=…, is kept). Production is unchanged.
+    // Marketing CRM / Recruitment ERP switch (the query string, e.g. ?_vercel_share=…, is kept).
     const previewDemo = process.env.VERCEL_ENV === 'preview'
       ? [{ source: '/', destination: '/crm/login', permanent: false }, { source: '/login', destination: '/crm/login', permanent: false }]
       : [];
+    // Production: the same common sign-in page is the front door, and the earlier ERP (this Next.js app) stays reachable
+    // until the new Recruitment ERP covers all of its modules: /login?classic=1 shows its sign-in page, and anyone holding
+    // its session cookie keeps using it as before (/ is its dashboard). Without that cookie, / and /login open the switch.
+    const classic = { type: 'cookie' as const, key: 'lgm_session' };
+    const production = process.env.VERCEL_ENV === 'production'
+      ? [
+          { source: '/', missing: [classic], destination: '/crm/login', permanent: false },
+          { source: '/login', missing: [classic, { type: 'query' as const, key: 'classic' }], destination: '/crm/login', permanent: false },
+        ]
+      : [];
     return [
       ...previewDemo,
+      ...production,
       { source: '/offline/final', destination: '/offline/final/index.html', permanent: false },
       { source: '/offline/final/', destination: '/offline/final/index.html', permanent: false },
       { source: '/offline/template', destination: '/offline/template/index.html', permanent: false },
