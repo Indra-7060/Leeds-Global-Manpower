@@ -248,7 +248,7 @@ async function writePlan(tx: Tx, ws: string, userId: number, plan: Plan, vcRefs:
 export type AddInput = { lineId: number; agencyId: number; status?: string; candidateIds?: number[]; manual?: Row[] };
 export type AddResult = { created: { id: string; name: string }[]; skipped: { name: string; reason: string }[] };
 export async function addCandidates(tx: Tx, ws: string, userId: number, input: AddInput): Promise<AddResult> {
-  const g = await loadRegs(tx, ws, [...new Set([...ID_REGS, JO, AA, 'Agencies', VC])]);
+  const g = await loadRegs(tx, ws, [...new Set([...ID_REGS, JO, AA, 'Agencies', 'Clients', VC])]);
   const lines = orderLines(g), today = qatarToday();
   const line = lines.find((l) => l.lineId === input.lineId);
   if (!line) throw badRequest('Select an order and its trade line.');
@@ -257,16 +257,20 @@ export async function addCandidates(tx: Tx, ws: string, userId: number, input: A
   const status = s(input.status) || 'Selected';
   if (!VISA_STATUSES.includes(status)) throw badRequest('Status: choose a status from the list.');
   const nextId = candidateIds(tx, ws, g);
-  const plan: Plan = { creates: [], updates: new Map() }, out: AddResult = { created: [], skipped: [] };
-  const take = async (vc: Row | null, typed: Row, label: string) => {
+  const plan: Plan = { creates: [], updates: new Map() }, out: AddResult = { created: [], skipped: [] }, vcRefs = new Map<string, Row>();
+  const take = async (vc: Row | null, typed: Row, label: string, newVc?: Row) => {
     const d = newVp(line, ag, today, { ...typed, Status: status });
     try { applyVpRules(g, lines, d); } catch (e) { out.skipped.push({ name: label, reason: (e as Error).message }); return; }
     d['Candidate ID'] = await nextId(line.company);
     plan.creates.push({ register: VP, data: d });
     (g[VP] ??= []).push({ id: -1, d });
     if (vc) syncQvcFlight(g, plan, d, vc);
+    // a manual entry also goes to Candidate Visa Data Management (the client's visa update sheet), linked by passport
+    if (newVc) { plan.creates.push({ register: VC, data: newVc }); (g[VC] ??= []).push({ id: -2, d: newVc }); vcRefs.set(pp(newVc[VF.passport]), d); }
     out.created.push({ id: s(d['Candidate ID']), name: s(d.Name) });
   };
+  const clients = (g.Clients ?? []).filter((c) => same(c.d.Company, line.company));
+  const client = clients.length === 1 ? clients[0] : clients.find((c) => same(c.d.Division, line.division)) ?? null;
   for (const id of [...new Set(input.candidateIds ?? [])]) {
     const vc = (g[VC] ?? []).find((x) => x.id === id);
     if (!vc) { out.skipped.push({ name: `#${id}`, reason: 'Not in Candidate Visa Data Management any more.' }); continue; }
@@ -278,9 +282,24 @@ export async function addCandidates(tx: Tx, ws: string, userId: number, input: A
   for (const m of input.manual ?? []) {
     const typed = filled({ Name: s(m.Name).toUpperCase(), Passport: m.Passport, 'Date of birth': m['Date of birth'], 'Passport expiry': m['Passport expiry'], 'Visa number': m['Visa number'], 'Visa expiry': m['Visa expiry'], Remarks: m.Remarks });
     if (!s(typed.Name)) { out.skipped.push({ name: '(no name)', reason: 'Enter the candidate name.' }); continue; }
-    await take(null, typed, s(typed.Name));
+    const passport = pp(typed.Passport);
+    const vc = passport ? (g[VC] ?? []).find((x) => pp(x.d[VF.passport]) === passport) : undefined;
+    if (vc) {
+      // already in Candidate Visa Data Management: link to it as if it had been ticked in the list
+      if (Number(vc.d[VIDS.agency]) !== ag.agencyId) { out.skipped.push({ name: s(typed.Name), reason: `Passport ${passport} is saved for agency ${s(vc.d[VF.agency])} in Candidate Visa Data Management, not ${ag.agency}.` }); continue; }
+      if ((g[VP] ?? []).some((x) => Number(x.d[LINK.candidate]) === vc.id)) { out.skipped.push({ name: s(typed.Name), reason: `Passport ${passport} is already in Visa Processing.` }); continue; }
+      await take(vc.d, { ...vpFromVc(vc.d), ...typed, [LINK.candidate]: vc.id, Status: raised(status, stageFromVc(vc.d)) }, s(typed.Name));
+      continue;
+    }
+    let newVc: Row | undefined;
+    if (passport && client) {
+      newVc = filled({ [VF.name]: typed.Name, [VF.passport]: passport, [VF.dob]: typed['Date of birth'], [VF.visa]: typed['Visa number'], [VF.remarks]: typed.Remarks,
+        [VF.company]: line.company, [VIDS.company]: client.id, [VF.agency]: ag.agency, [VIDS.agency]: ag.agencyId, [VF.nationality]: line.nationality, [VF.category]: line.trade });
+      try { tidyVcFields(newVc); } catch { newVc = undefined; }
+    }
+    await take(null, typed, s(typed.Name), newVc);
   }
-  await writePlan(tx, ws, userId, plan, new Map());
+  await writePlan(tx, ws, userId, plan, vcRefs);
   return out;
 }
 
@@ -507,12 +526,13 @@ export async function syncLinked(tx: Tx, ws: string, userId: number, saved: Save
     } else if (x.register === VP) {
       const p = Object.fromEntries(QVC_VP.filter(([, v]) => ch.has(v)).map(([q, v]) => [q, d[v]]));
       const q = byCid(QVC, d['Candidate ID']);
+      let qRow: Row | null = q ? { ...q.d, ...filled(p) } : null;
       if (q) patch(q, p);
       else if (ch.has('QVC appointment date') && isDate(s(d['QVC appointment date'])) && s(d['Candidate ID'])) {
         const data = { Company: s(d.Company), 'Candidate ID': s(d['Candidate ID']), Agency: s(d.Agency), Nationality: s(d.Nationality), 'QVC payer': s(d['QVC payer']) || 'Client', 'QVC status': s(d['QVC status']) || 'Pending', 'Payment date': '', Reference: s(d['QVC reference']), 'Appointment date': s(d['QVC appointment date']), Centre: '', 'Medical status': '', Biometrics: '', 'Contract status': '', Documents: '' };
-        plan.creates.push({ register: QVC, data }); (g[QVC] ??= []).push({ id: -1, d: data });
+        plan.creates.push({ register: QVC, data }); (g[QVC] ??= []).push({ id: -1, d: data }); qRow = data;
       }
-      if (ch.has('QVC appointment date')) patch(vcOfVp(rec), { [VF.qvcDate]: d['QVC appointment date'] });
+      if (ch.has('QVC appointment date')) patch(vcOfVp(rec), { [VF.qvcDate]: d['QVC appointment date'], [VF.qvcUpdate]: qRow ? qvcUpdateOf(qRow) : '' });
     } else if (x.register === FD) {
       const vp = byCid(VP, d['Candidate ID']), vc = vcOfVp(vp);
       if (ch.has('Departure')) patch(vc, { [VF.flightDate]: d.Departure });
