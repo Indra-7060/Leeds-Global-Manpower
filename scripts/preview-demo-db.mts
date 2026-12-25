@@ -30,7 +30,30 @@ async function main() {
 
   const prisma = new PrismaClient({ adapter: new PrismaMariaDb(poolConfig(3)) });
   try {
-    if (await prisma.user.count()) { console.log('preview-demo-db: demo data already present — kept'); return; }
+    // V6.14 role mapping (approved): Domestic and Finance demo accounts, added once to an existing demo database; every other
+    // account, password and record is kept as it is.
+    const v6Accounts = [{ username: 'domestic', name: 'Domestic Team (demo)', role: 'dom_team' }, { username: 'finance', name: 'Finance Team (demo)', role: 'fin_team' }];
+    const addV6Accounts = async () => {
+      for (const u of v6Accounts) {
+        if (await prisma.user.findFirst({ where: { OR: [{ username: u.username }, { email: `${u.username}@lgm.local` }] }, select: { id: true } })) continue;
+        await prisma.user.create({ data: { username: u.username, email: `${u.username}@lgm.local`, name: u.name, role: u.role, passwordHash: DEMO_HASH, mustChangePassword: false, active: true } });
+        console.log(`preview-demo-db: demo account ${u.username} added`);
+      }
+    };
+    // Professional Recruitment: ten dummy recruiter profiles (Employees, no sign-in accounts) in each V6 workspace of the demo
+    // database — five Active, five Inactive placeholders. Added once by name; existing profiles and their edits are kept.
+    const addDemoRecruiters = async () => {
+      const names = ['Ahmed Khan', 'Rahul Sharma', 'Mohammed Ali', 'Priya Nair', 'John Mathew', 'Recruiter 06', 'Recruiter 07', 'Recruiter 08', 'Recruiter 09', 'Recruiter 10'];
+      const spaces = (await prisma.v6Record.findMany({ where: { register: '__seed' }, select: { workspace: true } })).map((x) => x.workspace);
+      for (const ws of [...new Set(spaces)]) {
+        const have = new Set((await prisma.v6Record.findMany({ where: { workspace: ws, register: 'Employees' }, select: { data: true } })).map((x) => String((x.data as Record<string, unknown>)?.Employee ?? '').toLowerCase()));
+        const add = names.map((n, i) => ({ n: `${n} (Dummy)`, active: i < 5 })).filter((x) => !have.has(x.n.toLowerCase()));
+        if (!add.length) continue;
+        await prisma.v6Record.createMany({ data: add.map((x) => ({ workspace: ws, register: 'Employees', data: { Employee: x.n, Department: 'Professional Recruitment', Role: 'Recruiter', Category: 'Professional Recruiter', Mobile: '', Email: '', Assignment: x.active ? 'Local requirements' : 'Future placeholder', Status: x.active ? 'Active' : 'Inactive', Documents: '' } })) });
+        console.log(`preview-demo-db: ${add.length} dummy recruiter profile(s) added to the ${ws} workspace`);
+      }
+    };
+    if (await prisma.user.count()) { await addV6Accounts(); await addDemoRecruiters(); console.log('preview-demo-db: demo data already present — kept'); return; }
     const users: { username: string; name: string; role: string; executiveNo?: number; placeholder?: boolean }[] = [
       { username: 'md', name: 'Managing Director (demo)', role: 'md' },
       { username: 'nitija', name: 'Nitija – Admin Manager (demo)', role: 'nitija' },
@@ -45,6 +68,8 @@ async function main() {
       placeholder: !!u.placeholder, active: !u.placeholder, passwordHash: DEMO_HASH, mustChangePassword: false,
       notes: u.placeholder ? 'Placeholder – details will be shared by the client' : null,
     } });
+    await addV6Accounts();
+    await addDemoRecruiters();
     const n = await seedDemoWorkspace(prisma);
     console.log(`preview-demo-db: ${users.length} demo accounts; sample data: ${n.clients} clients, ${n.orders} orders, ${n.candidates} candidates`);
   } finally { await prisma.$disconnect(); }

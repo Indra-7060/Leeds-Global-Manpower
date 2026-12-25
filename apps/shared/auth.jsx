@@ -52,22 +52,40 @@ export function RequireAuth({ children }) {
   return children;
 }
 
-export function LoginPage({ title, subtitle, accent = 'Marketing CRM', otherSite }) {
+/** The V6.14 ERP (apps/erp/src/v6): where both sign-in pages lead after authentication. */
+export const V6_URL = '/erp/v6';
+const erpLogin = (api, identifier, password) => fetch(`${api.base || ''}/api/erp/auth/login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier, password }) });
+
+/**
+ * home: where the section opens after sign-in when no specific page was asked for (the ERP passes "/v6").
+ * openV6: CRM sign-in page — after a successful sign-in, also sign in to the ERP with the same credentials and open the V6.14 ERP;
+ * accounts the ERP does not accept (CRM-only roles) stay in the Marketing CRM.
+ */
+/** common: the one sign-in page for everyone (no Marketing CRM / Recruitment ERP choice); also restores the CRM session where the role has one. */
+export function LoginPage({ title, subtitle, accent = 'Marketing CRM', otherSite, home = '/', openV6 = false, common = false }) {
   const { api, login, user, ready } = useAuth();
   const nav = useNavigate(); const loc = useLocation();
   const f = useForm({ identifier: '', password: '' });
   const [error, setError] = useState(null); const [busy, setBusy] = useState(false);
-  if (ready && user) return <Navigate to={loc.state?.from || '/'} replace />;
+  const from = loc.state?.from && loc.state.from !== '/' ? loc.state.from : null;
+  if (ready && user) return <Navigate to={from || home} replace />;
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
-    try { await login(f.values.identifier.trim(), f.values.password); nav(loc.state?.from || '/', { replace: true }); }
+    try {
+      await login(f.values.identifier.trim(), f.values.password);
+      if (common) { try { await fetch(`${api.base || ''}/api/crm/auth/login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: f.values.identifier.trim(), password: f.values.password }) }); } catch { /* CRM session is optional */ } }
+      if (openV6 && !from) {
+        try { if ((await erpLogin(api, f.values.identifier.trim(), f.values.password)).ok) { window.location.assign(V6_URL); return; } } catch { /* stay in the CRM */ }
+      }
+      nav(from || home, { replace: true });
+    }
     catch (err) {
       // One sign-in page for both sections: a correct login for an account of the other section opens that section.
       if (err.status === 403 && /cannot sign in to the/i.test(err.message)) {
         const other = accent === 'Marketing CRM' ? 'erp' : 'crm';
         try {
           const r = await fetch(`${api.base || ''}/api/${other}/auth/login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: f.values.identifier.trim(), password: f.values.password }) });
-          if (r.ok) { window.location.assign(`/${other}/`); return; }
+          if (r.ok) { window.location.assign(other === 'erp' ? V6_URL : `/${other}/`); return; }
         } catch { /* fall through to the original message */ }
       }
       setError(err); f.setErrors(err.fields || {});
@@ -85,7 +103,7 @@ export function LoginPage({ title, subtitle, accent = 'Marketing CRM', otherSite
         <Card className="w-full max-w-md">
           <CardBody className="p-6 sm:p-8">
             <div className="mb-6 flex items-center gap-3 lg:hidden"><Logo /><div><div className="font-bold">Leads Global</div><div className="text-sm text-muted">{accent}</div></div></div>
-            <AppSwitch current={accent} />
+            {!common && <AppSwitch current={accent} />}
             <h2 className="text-2xl font-bold">Sign in</h2>
             <p className="mb-6 mt-1 text-sm text-muted">Use your username or e-mail address.</p>
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>

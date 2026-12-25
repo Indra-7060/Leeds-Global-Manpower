@@ -23,5 +23,7 @@ for (const site of ['crm', 'erp']) {
     VITE_UPLOAD_MODE: process.env.UPLOAD_DRIVER === 'blob' ? 'blob' : '',
     // Production keeps the earlier ERP reachable from the common sign-in page (next.config.ts: /login?classic=1)
     VITE_CLASSIC_ERP: process.env.VERCEL_ENV === 'production' ? '1' : (process.env.VITE_CLASSIC_ERP ?? ''),
+    // Production: the V6.14 screens drop the prototype's demonstration notes (live data)
+    VITE_PRODUCTION: process.env.VERCEL_ENV === 'production' ? '1' : (process.env.VITE_PRODUCTION ?? ''),
   });
 }

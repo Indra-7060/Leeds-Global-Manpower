@@ -5,10 +5,11 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { env, corsOrigins } from '../env';
 import { requireAuth } from '../lib/auth';
-import { APP_ROLES, ROLE_LABELS, permissionsFor, can, type App } from '../lib/roles';
+import { APP_ROLES, ROLE_LABELS, permissionsFor, can, canSignIn, type App } from '../lib/roles';
 import { parse, reqStr } from '../lib/validate';
 import { badRequest, forbidden, unauthorized } from '../lib/errors';
 import { signAccessToken, randomToken, sha256 } from '../services/tokens';
+import { LOGIN_LIMITED_MESSAGE, loginAllowedNow } from '../../../src/lib/login-scope';
 import { hashPassword, verifyPassword, burnTime, assertStrong } from '../services/passwords';
 import { audit } from '../services/audit';
 import { revalidateSockets } from '../services/sockets';
@@ -71,7 +72,8 @@ export function authRouter(app: App) {
       throw fail();
     }
     if (!user.active || user.placeholder) throw unauthorized('This account is not active');
-    if (!APP_ROLES[app].includes(user.role as any)) throw forbidden(`This account cannot sign in to the ${app === 'CRM' ? 'Marketing CRM' : 'Recruitment ERP'}`);
+    if (!loginAllowedNow(user.role)) throw forbidden(LOGIN_LIMITED_MESSAGE); // Production, for now: Management only (account kept)
+    if (!canSignIn(app, user.role)) throw forbidden(`This account cannot sign in to the ${app === 'CRM' ? 'Marketing CRM' : 'Recruitment ERP'}`);
     await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } });
     const { accessToken } = await issue(req, res, user);
     req.user = user as any; req.appName = app; req.ws = env.DEFAULT_WORKSPACE;
@@ -91,7 +93,7 @@ export function authRouter(app: App) {
       res.clearCookie(cookieName, { path: cookiePath });
       throw unauthorized('Session ended for security reasons. Please sign in again.');
     }
-    if (s.expiresAt < new Date() || !s.user.active || s.user.placeholder || !APP_ROLES[app].includes(s.user.role as any)) {
+    if (s.expiresAt < new Date() || !s.user.active || s.user.placeholder || !canSignIn(app, s.user.role)) {
       await prisma.refreshSession.update({ where: { id: s.id }, data: { revokedAt: new Date() } });
       res.clearCookie(cookieName, { path: cookiePath });
       throw unauthorized('Session expired');

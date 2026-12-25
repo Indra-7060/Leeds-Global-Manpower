@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { requireAuth } from '../../lib/auth';
 import { attachMatrix, requireModule as mod } from '../../lib/moduleAccess';
 import { authRouter } from '../auth';
+import { forbidden } from '../../lib/errors';
+import { V6_ONLY_ROLES } from '../../lib/roles';
 import { usersRouter } from '../users';
 import { commonRouter } from '../common';
 import leads from './leads';
@@ -21,11 +23,17 @@ import tickets from './tickets';
 import tasks from './tasks';
 import serviceFees from './serviceFees';
 import reports from './reports';
+import v6 from './v6';
 
 /** /api/erp — Recruitment ERP website (modules in the client's workflow order). */
 const r = Router();
 r.use('/auth', authRouter('ERP'));
 r.use(requireAuth('ERP'));
+// Sales (marketing), Domestic and Finance users sign in here only for the V6.14 screens: nothing else of the ERP is open to them.
+r.use((req, _res, next) => {
+  if (!V6_ONLY_ROLES.includes(req.user.role as any) || req.path.startsWith('/v6/') || req.path === '/uploads/blob-token' || req.path.startsWith('/notifications')) return next();
+  next(forbidden('This page is not available for your role'));
+});
 r.use(attachMatrix);
 r.use('/', commonRouter('ERP'));
 r.use('/users', usersRouter('ERP'));
@@ -56,4 +64,5 @@ r.use('/service-fees', mod('service_fees'), serviceFees);
 r.use('/reports/pipeline', mod('candidates'));
 for (const p of ['/reports/agency-balances', '/reports/revenue-cost']) r.use(p, mod('finance'));
 r.use('/reports', reports);
+r.use('/v6', v6); // client's V6.14 screens (apps/erp/src/v6)
 export default r;

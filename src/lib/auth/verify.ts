@@ -4,6 +4,7 @@ import { createHmac } from 'node:crypto';
 import { C } from '@/lib/config';
 import { prisma } from '@/lib/db';
 import type { Session } from './session';
+import { loginAllowedNow } from '@/lib/login-scope';
 
 /** Session-checking helpers without any Next.js request API, so the database scripts in tests/ can call them directly. */
 
@@ -29,6 +30,6 @@ export function passwordVersion(passwordHash: string): string {
 export async function verifiedUser(s: Session | null): Promise<(Session & { mustChangePassword: boolean }) | null> {
   if (!s || !Number.isInteger(s.userId)) return null;
   const u = await prisma.user.findUnique({ where: { id: s.userId }, select: { id: true, active: true, placeholder: true, role: true, name: true, email: true, passwordHash: true, mustChangePassword: true } });
-  if (!u || !u.active || u.placeholder || !C.roles.some(r => r.id === u.role) || !s.pv || s.pv !== passwordVersion(u.passwordHash)) return null;
+  if (!u || !u.active || u.placeholder || !C.roles.some(r => r.id === u.role) || !loginAllowedNow(u.role) || !s.pv || s.pv !== passwordVersion(u.passwordHash)) return null;
   return { userId: u.id, role: u.role as Session['role'], name: u.name, email: u.email, pv: s.pv, mustChangePassword: u.mustChangePassword };
 }

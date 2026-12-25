@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Route, Routes } from 'react-router';
-import { AppShell, AuthProvider, ChangePasswordPage, LoginPage, RequireAuth, ResetPasswordPage, ToastProvider, UsersPage } from '@lgm/shared';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AppShell, AuthProvider, ChangePasswordPage, LoginPage, RequireAuth, ResetPasswordPage, ToastProvider, UsersPage, useAuth } from '@lgm/shared';
 import { api } from './api';
 import './index.css';
 import Dashboard from './pages/Dashboard';
@@ -41,10 +41,18 @@ import Tasks from './pages/Tasks';
 import ServiceFees from './pages/ServiceFees';
 import ServiceFeeTermDetail from './pages/ServiceFeeTermDetail';
 import Reports from './pages/Reports';
+import V6App from './v6/V6App';
+
+/** Sales, Domestic and Finance users only have the V6.14 screens here: the earlier ERP pages send them there. */
+const V6_ONLY_ROLES = ['mkt_admin', 'mkt_exec', 'dom_team', 'fin_team'];
+function EarlierErp({ children }) {
+  const { user } = useAuth();
+  return V6_ONLY_ROLES.includes(user?.role) ? <Navigate to="/v6" replace /> : children;
+}
 
 // Navigation follows the client's workflow order (V4): visits → leads → companies & orders → CVs → interviews → payments → candidates.
 const nav = [
-  { to: '/', label: 'Dashboard', short: 'Home', icon: '◧', mobile: true },
+  { to: '/dashboard', label: 'Dashboard', short: 'Home', icon: '◧', mobile: true },
   { section: '1 · Demand' },
   { to: '/client-visits', label: 'Client visits', icon: '📍', module: 'visits' },
   { to: '/leads', label: 'Marketing leads', short: 'Leads', icon: '➜', mobile: true },
@@ -84,10 +92,14 @@ createRoot(document.getElementById('root')).render(
       <AuthProvider api={api}>
         <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || undefined}>
           <Routes>
-            <Route path="/login" element={<LoginPage accent="Recruitment ERP" title="From client requirement to deployed worker." subtitle="Marketing leads become orders, CVs become candidates, and every candidate moves through the nine-step process: Interview, Offer Letter, Medical, QVC, Visa, Residence Permit, Ticket, Arrival, Deployed." />} />
+            <Route path="/login" element={<LoginPage common home="/v6" accent="Leads Global ERP" title="Sales, recruitment, visa, domestic and finance in one place." subtitle="One sign-in for every team. After signing in you see the modules of your role." />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route element={<RequireAuth><AppShell nav={nav} appName="Recruitment ERP" /></RequireAuth>}>
-              <Route index element={<Dashboard />} />
+            {/* Client's V6.14 prototype rebuilt on this ERP (own layout, same sign-in and API) */}
+            <Route path="/v6" element={<RequireAuth><V6App /></RequireAuth>} />
+            <Route element={<RequireAuth><EarlierErp><AppShell nav={nav} appName="Recruitment ERP" /></EarlierErp></RequireAuth>}>
+              {/* The ERP opens on the V6.14 interface; the earlier dashboard stays available at /dashboard */}
+              <Route index element={<Navigate to="/v6" replace />} />
+              <Route path="dashboard" element={<Dashboard />} />
               <Route path="change-password" element={<ChangePasswordPage />} />
               <Route path="client-visits" element={<ClientVisits />} />
               <Route path="leads" element={<Leads />} />

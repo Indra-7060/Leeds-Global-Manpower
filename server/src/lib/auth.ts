@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { prisma } from '../db';
 import { env } from '../env';
 import { passwordVersion, verifyAccessToken } from '../services/tokens';
-import { APP_ROLES, can, type App } from './roles';
+import { APP_ROLES, can, canSignIn, type App } from './roles';
 import { AppError, badRequest, forbidden, unauthorized } from './errors';
 
 const PASSWORD_PENDING_ALLOWED = /^\/api\/(crm|erp)\/(auth|notifications)(\/|$)/;
@@ -16,7 +16,7 @@ export const requireAuth = (app: App) => async (req: Request, _res: Response, ne
   if (user.role !== claims.role) throw unauthorized('Your role changed – please sign in again');
   // Password changed or reset since this token was issued (in any of the three apps): the client refreshes once; a revoked refresh session then ends.
   if (!claims.pv || claims.pv !== passwordVersion(user.passwordHash)) throw unauthorized('Your password was changed – please sign in again');
-  if (!APP_ROLES[app].includes(user.role as any)) throw forbidden('This account cannot use this website');
+  if (!canSignIn(app, user.role)) throw forbidden('This account cannot use this website');
   // First sign-in / admin-set password: until the user picks their own password only the endpoints the
   // change-password screen needs are open (/auth/* incl. /auth/me + /auth/change-password, and the header's notifications).
   if (user.mustChangePassword && !PASSWORD_PENDING_ALLOWED.test(`${req.baseUrl}${req.path}`)) throw new AppError(403, 'Please change your password first', 'PASSWORD_CHANGE_REQUIRED');

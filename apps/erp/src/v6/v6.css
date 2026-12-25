@@ -1,0 +1,347 @@
+/* The client's V6.14 prototype styles (Leads_ERP_V6_14.html), unchanged, scoped to .v6 so the rest of the ERP is not affected.
+   The first block restores the browser defaults the prototype relies on (the ERP's Tailwind base resets them). */
+.v6 h1 { font-size: 25px; font-weight: bold; margin: .67em 0; }
+.v6 h2 { font-size: 1.5em; font-weight: bold; margin: .83em 0; }
+.v6 h3 { font-size: 1.17em; font-weight: bold; margin: 1em 0; }
+.v6 h4 { font-size: 1em; font-weight: bold; margin: 1.33em 0; }
+.v6 p { margin: 1em 0; }
+.v6 hr { border: 0; border-top: 1px solid #ffffff40; margin: .5em 0; }
+.v6 small { font-size: 80%; }
+.v6 dialog { padding: 1em; color: #172b43; }
+.v6 summary { cursor: pointer; display: list-item; }
+.v6 b, .v6 strong { font-weight: bold; }
+.v6 select { background-image: none; padding-right: 9px !important; -webkit-appearance: menulist; appearance: auto; }
+
+.v6 * { box-sizing: border-box }
+.v6 { margin: 0; font: 14px Arial; background: #f2f5f9; color: #172b43; min-height: 100vh }
+.v6 aside { position: fixed; top: 0; left: 0; width: 235px; height: 100vh; background: #142740; color: white; padding: 20px; overflow: auto; z-index: 10 }
+.v6 aside h2 { margin: 0 }
+.v6 aside small { color: #a9bed5 }
+.v6 nav button { display: block; width: 100%; text-align: left; background: none; color: #dce7f5; border: 0; padding: 11px; cursor: pointer; border-radius: 6px }
+.v6 nav button:hover, .v6 nav button.active { background: #315c99 }
+.v6 main { margin-left: 235px; padding: 24px }
+.v6 header { display: flex; justify-content: space-between; align-items: center }
+.v6 button, .v6 input, .v6 select, .v6 textarea { font: inherit; padding: 9px; border: 1px solid #c8d3e0; border-radius: 5px; background: white; color: inherit }
+.v6 button { cursor: pointer }
+.v6 button.primary { background: #285a99; color: white; border: 0 }
+.v6 .cards { display: flex; gap: 12px; flex-wrap: wrap; margin: 20px 0 }
+.v6 .card { background: white; border: 1px solid #dce4ee; border-radius: 9px; padding: 18px; flex: 1; min-width: 150px; text-align: left }
+.v6 .card b { display: block; font-size: 26px; margin-top: 10px }
+.v6 .panel { background: white; border: 1px solid #dce4ee; border-radius: 9px; padding: 16px; overflow: auto }
+.v6 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 15px }
+.v6 table { border-collapse: collapse; width: 100%; white-space: nowrap }
+.v6 th, .v6 td { text-align: left; border-bottom: 1px solid #dce4ee; padding: 12px }
+.v6 th { background: #eaf0f7; font-size: 12px }
+.v6 tr:hover td { background: #f6f9fd }
+.v6 dialog { margin: auto; border: 0; border-radius: 12px; width: min(750px, 95vw); max-height: 90vh; overflow: auto; box-shadow: 0 10px 80px #0005 }
+.v6 dialog::backdrop { background: #14274088 }
+.v6 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.v6 .fields label { display: grid; gap: 5px }
+.v6 small.note { display: block; color: #65778b; margin: 12px 0 }
+.v6 .danger { color: #b33 }
+@media (max-width: 700px) {
+  .v6 aside { position: static; width: auto; height: auto }
+  .v6 nav { display: flex; overflow: auto }
+  .v6 nav button { min-width: 150px }
+  .v6 main { margin: 0; padding: 12px }
+  .v6 .fields { grid-template-columns: 1fr }
+}
+.v6 .domnav { background: white; border: 1px solid #dce4ee; border-radius: 9px; padding: 16px; margin-bottom: 18px }
+.v6 .domnav strong { display: block; color: #285a99; font-size: 12px; letter-spacing: 1px; margin-bottom: 12px }
+.v6 .domnav > div { display: flex; flex-wrap: wrap; gap: 8px }
+.v6 .domnav button { font-size: 13px }
+.v6 #fin69 .fin-grid { overflow: auto }
+.v6 #fin69 .fin-grid table { width: 100%; border-collapse: collapse }
+.v6 #fin69 .fin-grid input { width: 110px; max-width: 100%; box-sizing: border-box; text-align: right; margin: 0; padding: 7px 9px }
+.v6 #fin69 .fin-grid th, .v6 #fin69 .fin-grid td { padding: 10px 12px; vertical-align: middle }
+.v6 #fin69 .fin-grid th { white-space: nowrap }
+.v6 #fin69 .fin-grid tbody tr:nth-child(even) { background: #f5f7fa }
+.v6 #fin69 .toolbar { gap: 10px; align-items: center }
+.v6 #fin69 #termSaved { color: #16734a }
+.v6 #fin69 #out69 table td:not(:first-child), .v6 #fin69 #out69 table th:not(:first-child) { text-align: right; white-space: nowrap }
+
+/* second style block of the prototype (V6.13 look) */
+.v6 { background: #eef3f8; font-family: Inter, Arial, sans-serif }
+.v6 aside { background: linear-gradient(165deg, #10243b, #193d59); box-shadow: 4px 0 20px #10243b18 }
+.v6 aside h2 { letter-spacing: 1px }
+.v6 nav button { margin: 5px 0; padding: 13px }
+.v6 nav button.active { background: #247c9a }
+.v6 main { max-width: 1900px }
+.v6 .panel, .v6 .card, .v6 .domnav { border-radius: 14px; box-shadow: 0 4px 16px #163b6010 }
+.v6 .card { border-top: 3px solid #218a91 }
+.v6 .card b { font-size: 32px; color: #153e59 }
+.v6 button.primary { background: #176c88 }
+.v6 th { background: #e5eef5; color: #23455e }
+.v6 td { padding: 10px }
+.v6 .sheet13 input { width: 105px; background: #fff8e5; text-align: right; padding: 7px }
+.v6 .sheet13 td { padding: 7px }
+.v6 .sheet13 tr:nth-child(even) { background: #f5f8fb }
+.v6 .hero13 { background: linear-gradient(115deg, #102b46, #176d80); color: white; padding: 28px; border-radius: 16px; margin: 12px 0 18px; box-shadow: 0 8px 24px #123a5530 }
+.v6 .hero13 h2 { font-size: 29px; margin: 8px 0 }
+.v6 .hero13 small { color: #bde5e9 }
+.v6 .hero13 p { margin-bottom: 0 }
+.v6 .toolbar label { display: grid; gap: 5px }
+.v6 .toolbar { align-items: end }
+@media (max-width: 850px) { .v6 .two-col { grid-template-columns: 1fr !important } }
+
+/* Change #1 — visiting card upload box (Sales CRM → Daily Visits), in the V6.14 colours */
+.v6 .vc-drop { border: 2px dashed #9cc3cf; border-radius: 14px; background: #f4f9fb; padding: 18px 16px 12px; text-align: center; transition: border-color .15s, background .15s, box-shadow .15s }
+.v6 .vc-drop:hover { border-color: #218a91; background: #eef7f9 }
+.v6 .vc-drop.vc-over { border-color: #176c88; background: #e3f2f6; box-shadow: 0 0 0 4px #176c8822 }
+.v6 .vc-drop.vc-full { border-style: solid; border-color: #c8d3e0; background: #f7f9fb }
+.v6 .vc-icon { width: 54px; height: 54px; margin: 0 auto 6px; border-radius: 50%; display: grid; place-items: center; background: #dff0f4; color: #176c88 }
+.v6 .vc-title { font-weight: 700; font-size: 15px; color: #153e59 }
+.v6 .vc-sub { color: #5d7084; font-size: 13px; margin-top: 2px }
+.v6 .vc-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 12px 0 10px }
+.v6 .vc-btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border-radius: 8px; font-weight: 600; transition: background .15s, transform .05s }
+.v6 .vc-btn.primary:hover:not(:disabled) { background: #125a72 }
+.v6 .vc-secondary { color: #176c88; border-color: #9cc3cf }
+.v6 .vc-secondary:hover:not(:disabled) { background: #eef7f9; border-color: #176c88 }
+.v6 .vc-btn:active:not(:disabled) { transform: translateY(1px) }
+.v6 .vc-btn:disabled { opacity: .5; cursor: not-allowed }
+.v6 .vc-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #65778b; border-top: 1px solid #dce8ee; padding-top: 8px }
+.v6 .vc-count { font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #e5eef5; color: #23455e }
+.v6 .vc-count.vc-has { background: #dff0f4; color: #176c88 }
+.v6 .vc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 10px }
+.v6 .vc-thumb { margin: 0; border: 1px solid #dce4ee; border-radius: 10px; padding: 6px; background: white; box-shadow: 0 2px 8px #163b600d; transition: box-shadow .15s, border-color .15s }
+.v6 .vc-thumb:hover { border-color: #9cc3cf; box-shadow: 0 4px 14px #163b601a }
+.v6 .vc-img { display: grid; place-items: center; width: 100%; height: 92px; padding: 0; border: 0; border-radius: 7px; background: #f4f7fa; overflow: hidden; cursor: zoom-in }
+.v6 .vc-img img { width: 100%; height: 100%; object-fit: cover; display: block }
+.v6 .vc-thumb figcaption { font-size: 12px; margin: 5px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #23455e }
+.v6 .vc-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px }
+.v6 .vc-tools button { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 5px 2px; font-size: 11px; line-height: 1.2; border-radius: 6px; color: #23455e }
+.v6 .vc-tools button:hover:not(:disabled) { background: #eef7f9; border-color: #9cc3cf; color: #176c88 }
+.v6 .vc-tools .vc-del { color: #b42318 }
+.v6 .vc-tools .vc-del:hover { background: #fef3f2 !important; border-color: #f3b8b2 !important; color: #b42318 !important }
+.v6 .vc-viewer { width: min(900px, 95vw); padding: 12px }
+.v6 .vc-viewer-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; font-weight: 600 }
+.v6 .vc-viewer-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.v6 .vc-viewer img { display: block; max-width: 100%; max-height: 75vh; margin: 0 auto; object-fit: contain; border-radius: 8px }
+@media (max-width: 600px) {
+  .v6 .vc-drop { padding: 14px 10px 10px }
+  .v6 .vc-actions .vc-btn { flex: 1 1 100%; justify-content: center }
+  .v6 .vc-grid { grid-template-columns: repeat(2, 1fr) }
+  .v6 .vc-tools button { padding: 7px 2px }
+  .v6 .vc-meta { justify-content: center; text-align: center }
+}
+
+/* Sales CRM → Daily Visits → Next action: searchable suggestions (free text allowed) */
+.v6 .fields .na-field { display: grid; gap: 5px; align-content: start }
+.v6 .na-box { position: relative }
+.v6 .na-box input { width: 100%; padding-right: 38px }
+.v6 .na-box input::placeholder { color: #8a9bb0 }
+.v6 .na-box input:focus { outline: none; border-color: #218a91; box-shadow: 0 0 0 3px #176c8822 }
+.v6 .na-toggle { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 34px; padding: 0; border: 0; border-radius: 0 5px 5px 0; background: transparent; color: #5d7084; display: grid; place-items: center }
+.v6 .na-toggle:hover { color: #176c88; background: #eef7f9 }
+.v6 .na-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: white; border: 1px solid #c8d3e0; border-radius: 8px; box-shadow: 0 10px 28px #163b6024; max-height: 240px; overflow: auto }
+.v6 .na-list li { padding: 9px 10px; border-radius: 6px; cursor: pointer; color: #172b43; line-height: 1.3 }
+.v6 .na-list li.na-active { background: #eef7f9; color: #176c88 }
+.v6 .na-list li.na-chosen { font-weight: 600 }
+.v6 .na-list li.na-custom { cursor: default; color: #65778b; font-size: 12px }
+@media (max-width: 600px) { .v6 .na-list li { padding: 12px 10px } }
+
+/* Change #4 — conversion approval badges, pending count, Pending Approvals */
+.v6 .appr { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 18px; white-space: nowrap }
+.v6 .appr-pending { background: #fff3dc; color: #9a5a00; border: 1px solid #f3c56b }
+.v6 .appr-approved { background: #e2f5ec; color: #19734f; border: 1px solid #9ad5b9 }
+.v6 .appr-rejected { background: #fde8e8; color: #a12a2a; border: 1px solid #f0a8a8 }
+.v6 .appr-inactive { background: #eef1f5; color: #5b6b7d; border: 1px solid #ccd5df }
+.v6 .appr-reason { display: block; color: #8a4b4b; font-size: 12px; margin-top: 3px; max-width: 260px; white-space: normal }
+.v6 .nbadge { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: #e8890c; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; margin-left: 4px }
+.v6 .card.card-amber { border-top-color: #e8890c; background: #fff8ec }
+.v6 .card.card-amber b { color: #a85d00 }
+.v6 .pending-panel { border-left: 4px solid #e8890c; margin-bottom: 16px }
+.v6 .due { font-weight: 700; font-size: 11px; padding: 1px 6px; border-radius: 6px }
+.v6 .due-overdue { background: #fde8e8; color: #a12a2a }
+.v6 .due-today { background: #fff3dc; color: #9a5a00 }
+.v6 label.range { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 }
+.v6 label.range input { width: auto; min-width: 0 }
+.v6 .table-wrap { overflow-x: auto }
+
+/* Job Orders — Upload Documents (four document files) */
+.v6 .jod { grid-column: 1 / -1; border: 1px solid #dce4ee; border-radius: 10px; padding: 12px 14px; margin: 12px 0; background: #fbfdff }
+.v6 .jod-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px }
+.v6 .jod-head small { color: #65778b }
+.v6 .jod-row { display: grid; grid-template-columns: minmax(170px, 1.1fr) minmax(0, 1.6fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid #e8eef5 }
+.v6 .jod-row:first-child { border-top: 0 }
+.v6 .jod-title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #153e59 }
+.v6 .jod-file { display: flex; flex-direction: column; min-width: 0 }
+.v6 .jod-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600 }
+.v6 .jod-st { font-size: 12px; color: #65778b }
+.v6 .jod-ok { color: #19734f }
+.v6 .jod-busy { color: #9a5a00 }
+.v6 .jod-err { color: #a12a2a }
+.v6 .jod-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end }
+.v6 .jod-actions button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap }
+.v6 .jod-pdf { width: min(90vw, 900px); height: 75vh; border: 0; background: #fff }
+.v6 .vc-viewer-head a { margin-left: auto; margin-right: 10px; font-size: 13px }
+@media (max-width: 700px) {
+  .v6 .jod-row { grid-template-columns: 1fr; gap: 6px }
+  .v6 .jod-actions { justify-content: flex-start }
+}
+
+/* Job Orders — additional trade terms: 8 fields in 4 columns (2 on narrow screens) */
+.v6 .jo-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px }
+@media (max-width: 900px) { .v6 .jo-extra { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+
+/* Job Orders — client change #11: trade lines, Terms & Conditions, agency and agency documents */
+.v6 .jo-line { border-bottom: 1px solid #cbd5e1; padding: 8px 0 }
+.v6 .jo-primary { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: end }
+.v6 .jo-primary .jo-remove { align-self: end; height: 38px }
+.v6 .jo-line details { margin: 6px 0 }
+.v6 .jo-follow select:disabled, .v6 .jo-follow input:disabled { background: #f1f5f9; color: #475569 }
+.v6 .tnc { margin: 14px 0 10px }
+.v6 .tnc h3 { margin: 0 0 6px; font-size: 15px; color: #142740 }
+.v6 .tnc-box { display: flex !important; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid #d6e0ea; border-radius: 10px; background: #f7fafd; cursor: pointer }
+.v6 .tnc-box.on { border-color: #8fb3cf; background: #eef5fb }
+.v6 .tnc-box input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: #1f5f8b; cursor: pointer }
+.v6 .tnc-box span { display: grid; gap: 3px }
+.v6 .tnc-box small { color: #5b6d80; font-weight: 400 }
+.v6 .tnc-box .tnc-note { color: #1f5f8b }
+.v6 .ag-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; margin: 10px 0 }
+.v6 .ag-col { min-width: 0 }
+.v6 .ag-cap { color: #65778b }
+.v6 .ag-wait { border: 1px dashed #c4d2df; border-radius: 10px; padding: 16px; display: grid; gap: 4px; color: #5b6d80; background: #fbfdff }
+.v6 .ag-wait b { color: #142740 }
+.v6 .agp { position: relative; display: grid; gap: 4px }
+.v6 .agp-label { display: grid; gap: 4px }
+.v6 .agp-field { position: relative }
+.v6 .agp-field input { width: 100%; padding-right: 30px }
+.v6 .agp-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; font-size: 18px; line-height: 1; padding: 2px 6px; color: #65778b; cursor: pointer }
+.v6 .agp-hint, .v6 .agp-warn { color: #65778b }
+.v6 .agp-warn { color: #9a5a00 }
+.v6 .agp-list { position: absolute; z-index: 20; top: 62px; left: 0; right: 0; margin: 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 8px 24px rgba(20, 39, 64, .12); max-height: 240px; overflow: auto }
+.v6 .agp-list li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; cursor: pointer }
+.v6 .agp-list li:hover, .v6 .agp-list li.on { background: #eef5fb }
+.v6 .agp-list li small { color: #65778b }
+.v6 .agp-list .agp-add { color: #1f5f8b; font-weight: 600; display: grid; border-top: 1px solid #e8eef5 }
+.v6 .agp-list .agp-empty { color: #65778b; cursor: default }
+.v6 .agp-new { border: 1px solid #d6e0ea; border-radius: 10px; padding: 12px; background: #f7fafd; display: grid; gap: 8px }
+.v6 .agp-new-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.v6 .agp-new-grid label { display: grid; gap: 4px }
+.v6 .agp-new-actions { display: flex; gap: 8px }
+.v6 .vc-pdf { display: grid; place-items: center; width: 100%; height: 100%; font-weight: 700; color: #a12a2a; background: #fdf2f2; letter-spacing: .05em }
+.v6 .vc-status { display: block; font-size: 11px; color: #19734f }
+.v6 .vc-status.vc-pending { color: #9a5a00 }
+@media (max-width: 760px) {
+  .v6 .ag-row { grid-template-columns: 1fr }
+  .v6 .agp-new-grid { grid-template-columns: 1fr }
+}
+.v6 .jo-primary input, .v6 .jo-primary select, .v6 .jo-extra input, .v6 .jo-extra select { width: 100%; min-width: 0; box-sizing: border-box }
+.v6 .jo-primary label, .v6 .jo-extra label { min-width: 0 }
+/* Professional Recruitment (client change) */
+.v6 .ss { position: relative }
+.v6 .ss input { width: 100%; box-sizing: border-box }
+.v6 .ss-list { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; max-height: 240px; overflow: auto; box-shadow: 0 8px 20px rgba(20, 39, 64, .12) }
+.v6 .ss-list li { padding: 7px 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px }
+.v6 .ss-list li:hover { background: #eef5fb }
+.v6 .ss-list li small { color: #65778b; white-space: nowrap }
+.v6 .ss-list .ss-none { color: #65778b; cursor: default }
+.v6 .lr-hint { display: block; color: #4b6584; font-size: 12px; margin-top: 4px; font-weight: 400 }
+.v6 .linkish { background: none; border: 0; padding: 0; color: #1f6fb2; text-decoration: underline; cursor: pointer; font-size: inherit }
+.v6 .lp-terms { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 10px 12px; border: 1px solid #d6e0ea; border-radius: 8px; background: #f6f9fc; font-size: 13px }
+.v6 .lr-qual { margin-top: 12px }
+.v6 .lr-qual label input { width: 100%; box-sizing: border-box }
+.v6 .pr-card { display: flex; flex-direction: column; gap: 2px; cursor: pointer; font: inherit; color: inherit }
+.v6 .pr-card small { color: #65778b }
+.v6 .pr-card b { margin-top: 6px }
+.v6 .pr-card .pr-amt { font-size: 13px; color: #334a63 }
+.v6 .pr-card .pr-icon { font-size: 18px }
+.v6 .card.pr-blue { border-top-color: #2f6fd1; background: #f1f6ff }
+.v6 .card.pr-blue b { color: #1d4f9c }
+.v6 .card.pr-orange { border-top-color: #e8890c; background: #fff8ec }
+.v6 .card.pr-orange b { color: #a85d00 }
+.v6 .card.pr-red, .v6 .card.card-red { border-top-color: #d64545; background: #fff3f3 }
+.v6 .card.pr-red b, .v6 .card.card-red b { color: #b02a2a }
+.v6 .pr-sum .card b { font-size: 22px }
+.v6 .pr-warn { color: #8a5300; background: #fff8ec; border: 1px solid #f3d9a8; border-radius: 8px; padding: 8px 10px }
+.v6 .pr-filters { flex-wrap: wrap }
+.v6 .pr-tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap }
+.v6 .pr-tag-pending { background: #eef2f7; color: #334a63 }
+.v6 .pr-tag-partial { background: #e8f1ff; color: #1d4f9c }
+.v6 .pr-tag-paid { background: #e6f6ee; color: #1b7a4b }
+.v6 .pr-tag-overdue { background: #fdeaea; color: #b02a2a }
+.v6 .pr-tag-fee { background: #fff3dd; color: #8a5300 }
+.v6 .pr-table td, .v6 .pr-table th { white-space: nowrap }
+/* Header actions: Preview role + Sign Out (top right) */
+.v6 .v6-hdr-actions { display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; flex-shrink: 0; justify-content: flex-end; margin-left: auto }
+.v6 header > div:first-child { min-width: 0 }
+.v6 header { gap: 16px }
+.v6 .v6-signout { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: #285a99; border-color: #b9c9dc; white-space: nowrap }
+.v6 .v6-signout:hover { background: #eef4fb; border-color: #285a99 }
+.v6 .v6-signout:focus-visible { outline: 2px solid #285a99; outline-offset: 2px }
+.v6 .v6-signout-dlg { min-width: min(360px, 80vw) }
+.v6 .v6-signout-dlg h2 { margin: 0 0 18px; font-size: 18px }
+.v6 .v6-signout-dlg .toolbar { justify-content: flex-end; margin: 0 }
+@media (max-width: 700px) {
+  .v6 header { flex-wrap: wrap; gap: 10px }
+  .v6 .v6-hdr-actions { width: 100%; justify-content: space-between; flex-wrap: wrap; flex-shrink: 1 }
+}
+
+/* Candidate Visa Data Management (VisaCandidates.jsx) */
+.v6 .vc-form h3 { margin: 18px 0 8px; font-size: 14px; color: #315c99; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #e5edf5; padding-bottom: 4px; }
+.v6 .vc-form .vc-wide { grid-column: 1 / -1; }
+.v6 .vc-err { color: #b42318; font-size: 12px; font-weight: 600; }
+.v6 .vc-form [aria-invalid="true"] { border-color: #b42318; box-shadow: 0 0 0 1px #b42318; }
+.v6 .vc-err-box { background: #fef3f2; border: 1px solid #fecdca; color: #b42318; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
+.v6 .vc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; margin-bottom: 10px; }
+.v6 .vc-grid label { display: grid; gap: 4px; font-size: 13px; }
+.v6 .vc-count { align-self: center; }
+.v6 .vc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.v6 .vc-table td { white-space: nowrap; }
+.v6 .vc-act { white-space: nowrap; }
+.v6 .vc-big { font-size: 16px; padding: 12px 28px; }
+.v6 .vc-actions { flex-wrap: wrap; margin-top: 12px; }
+@media (max-width: 700px) { .v6 .vc-grid { grid-template-columns: 1fr 1fr; } .v6 .vc-big { width: 100%; } }
+.v6 .vc-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 2px solid #315c99; margin-bottom: 10px; }
+.v6 .vc-tabs button { border-radius: 8px 8px 0 0; border-bottom: 0; white-space: nowrap; background: #eef3f9; }
+.v6 .vc-tabs button.active { background: #315c99; color: #fff; }
+.v6 .vc-tabs small { opacity: .75; margin-left: 4px; }
+.v6 .vc-sheet-title { text-align: center; font-size: 17px; font-weight: 700; padding: 8px; border: 1px solid #c9d6e4; margin-bottom: 10px; letter-spacing: .02em; }
+.v6 .vc-xl table { border-collapse: collapse; }
+.v6 .vc-xl th, .v6 .vc-xl td { border: 1px solid #d6e0eb; text-align: center; font-size: 12.5px; }
+.v6 .vc-xl th { background: #ddebf7; cursor: pointer; user-select: none; white-space: nowrap; }
+.v6 .vc-xl td.vc-left { text-align: left; }
+.v6 .vc-entry td { background: #fffbea; padding: 4px; }
+.v6 .vc-entry input, .v6 .vc-entry select { min-width: 92px; font-size: 12.5px; padding: 4px 6px; }
+.v6 .vc-entry .vc-in-name { min-width: 190px; }
+.v6 .vc-entry .vc-in-wide { min-width: 220px; }
+.v6 .vc-entry [aria-invalid="true"] { border-color: #b42318; box-shadow: 0 0 0 1px #b42318; }
+.v6 .vc-entry-err td { background: #fef3f2; text-align: left; }
+.v6 .vc-fixed { font-weight: 600; white-space: nowrap; }
+.v6 .vc-entrybar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; background: #f4f8fc; border: 1px solid #d6e0eb; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
+/* Visa Processing workflow (client request): Order ID based Add Record, Excel import, filters, Visa & Deployment Reminders */
+.v6 .vp-form { min-width: min(980px, 92vw) }
+.v6 .vp-form section { margin: 12px 0 }
+.v6 .vp-form h3 { margin: 10px 0 6px; font-size: 16px }
+.v6 .vp-order-search { display: grid; gap: 5px; font-weight: 600 }
+.v6 .vp-orders { display: grid; gap: 4px; max-height: 210px; overflow: auto; margin-top: 6px; border: 1px solid #dce4ee; border-radius: 8px; padding: 6px }
+.v6 .vp-orders button { text-align: left; display: grid; gap: 2px; border-color: #e3e9f1 }
+.v6 .vp-orders button small { color: #65778b }
+.v6 .vp-orders button.on, .v6 .vp-lines tr.on { background: #eef4fb; border-color: #285a99 }
+.v6 .vp-lines tr, .v6 .vp-cands tr { cursor: pointer }
+.v6 .vp-lines tr.vp-off { cursor: default; color: #8a99ab }
+.v6 .vp-full { color: #b02a2a }
+.v6 .vp-summary { border: 1px solid #d6e0ea; background: #f6f9fc; border-radius: 8px; padding: 10px 12px; margin: 10px 0 }
+.v6 .vp-sum-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 14px; margin: 6px 0 }
+.v6 .vp-sum-grid small { display: block; color: #65778b }
+.v6 .vp-sum-grid b { font-weight: 600; overflow-wrap: anywhere }
+.v6 .vp-inline { display: flex; align-items: center; gap: 8px; margin: 6px 0 }
+.v6 .vp-manual { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; align-items: end; border-bottom: 1px dashed #dce4ee; padding: 6px 0 }
+.v6 .vp-manual label { display: grid; gap: 4px; font-size: 13px }
+.v6 .vp-map tr.vp-need td { background: #fff8ec }
+.v6 .vp-map select { max-width: 520px }
+.v6 .vp-auto { color: #1b7a4b }
+.v6 .vp-existing { border: 1px solid #dce4ee; border-radius: 8px; padding: 8px 12px; display: grid; gap: 6px }
+.v6 .vp-rows { max-height: 320px }
+.v6 .vp-rows td, .v6 .vp-rows th { white-space: nowrap; font-size: 13px }
+.v6 .vp-filters { margin: 8px 0 }
+.v6 .vp-filters summary { font-weight: 600; padding: 6px 0 }
+.v6 .vp-filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 12px; margin: 8px 0 }
+.v6 .vp-filter-grid label { display: grid; gap: 4px; font-size: 13px }
+.v6 .vp-range span { display: flex; gap: 4px; align-items: center }
+.v6 .vp-range input { min-width: 0; flex: 1; padding: 7px }
+.v6 .vp-filter-grid .vp-range { grid-column: span 2 }
+.v6 .vp-note { display: block; color: #65778b; font-size: 12px; white-space: normal }
+.v6 .card.vp-on { outline: 2px solid #285a99 }
+.v6 .vp-linked h4 { margin: 12px 0 4px }

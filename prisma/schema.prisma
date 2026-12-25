@@ -1443,3 +1443,24 @@ model LegacyImport {
   @@index([entity, entityId])
   @@map("legacy_imports")
 }
+
+/// Records of the client's V6.14 registers (Leads_ERP_V6_14.html), one row per register entry. `data` holds the entry's fields
+/// by name, exactly as the prototype's forms define them. `key` is set only for keyed settings (e.g. a rate per allocation line).
+/// Removing an entry archives it (Recycle Bin, with reason); nothing is hard-deleted. Additive table: nothing else depends on it.
+model V6Record {
+  id            Int       @id @default(autoincrement())
+  workspace     String    @db.VarChar(10)
+  register      String    @db.VarChar(60)
+  key           String?   @db.VarChar(190)
+  data          Json
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  createdById   Int?
+  archivedAt    DateTime?
+  archivedById  Int?
+  archiveReason String?   @db.VarChar(190)
+
+  @@unique([workspace, register, key])
+  @@index([workspace, register, archivedAt])
+  @@map("v6_records")
+}

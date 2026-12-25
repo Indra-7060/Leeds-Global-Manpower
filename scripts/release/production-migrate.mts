@@ -17,6 +17,8 @@ import os from 'node:os';
 import path from 'node:path';
 import mariadb from 'mariadb';
 import { poolConfig } from '../../src/lib/db-config';
+import { backupProduction } from './prod-backup.mjs';
+import { MANAGEMENT_LOGIN_ROLES } from '../../src/lib/login-scope';
 
 // Approved by the release owner on 2026-12-15 (TiDB branch backup "pre-release-backup-20261215" + export taken first).
 const APPROVED = new Set([
@@ -24,6 +26,9 @@ const APPROVED = new Set([
   '20261211000000_legacy_imports',
   '20261212000000_manual_archive_cancel',
   '20261213000000_v4_modules_additive',
+  // Approved by the release owner on 2026-12-24 (V6.14 production release): one new table (v6_records), nothing existing changes.
+  // A full backup is taken in this build right before it (prod-backup.mts).
+  '20261223000000_v6_registers_additive',
 ]);
 
 const run = (cmd: string, args: string[]) => execFileSync(cmd, args, { stdio: 'inherit', env: { ...process.env, CHECKPOINT_DISABLE: '1' } });
@@ -40,6 +45,11 @@ async function main() {
     const failed = rows.filter((r) => !Number(r.ok)).map((r) => r.m);
     if (failed.length) throw new Error(`unfinished migration(s) recorded in the database: ${failed.join(', ')} — stop and investigate`);
     applied = rows.map((r) => r.m);
+    // Sign-in is limited to Management on Production (src/lib/login-scope.ts): refuse to release without a usable Management account.
+    const roles: { role: string; n: bigint; usable: bigint | null }[] = await c.query('SELECT role, COUNT(*) n, SUM(active = 1 AND placeholder = 0) usable FROM users GROUP BY role ORDER BY role');
+    console.log(`production-migrate: accounts by role (kept unchanged): ${roles.map((r) => `${r.role}=${r.n} (usable ${Number(r.usable ?? 0)})`).join(', ')}`);
+    const mgmt = roles.filter((r) => MANAGEMENT_LOGIN_ROLES.includes(r.role)).reduce((t, r) => t + Number(r.usable ?? 0), 0);
+    if (!mgmt) throw new Error('no active Management account — sign-in would be impossible; stop and investigate');
   } finally { await c.end(); }
 
   const pending = inRepo.filter((m) => !applied.includes(m));
@@ -50,6 +60,7 @@ async function main() {
   console.log(`production-migrate: applying ${pending.length} approved migration(s): ${pending.join(', ')}`);
   const snap = path.join(os.tmpdir(), 'lgm-before-migration.json');
   run('npx', ['tsx', 'scripts/release/db-fingerprint.mts', 'snapshot', snap]);
+  await backupProduction('before-' + pending[pending.length - 1]); // full private backup, verified, before anything changes
   run('npx', ['prisma', 'migrate', 'deploy']);
   run('npx', ['tsx', 'scripts/release/db-fingerprint.mts', 'compare', snap]); // exits 1 if any existing row or value differs
   console.log('production-migrate: done — existing data verified unchanged');

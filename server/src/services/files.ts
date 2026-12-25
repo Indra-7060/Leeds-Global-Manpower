@@ -21,6 +21,8 @@ export const upload = {
 // The real content type is detected from the file's bytes (magic numbers), not trusted from its name.
 const KINDS: Record<string, Record<string, string>> = {
   image: { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' },
+  cardImage: { 'image/jpeg': 'jpg', 'image/png': 'png' }, // V6 Daily Visits visiting cards: JPG / JPEG / PNG only
+  jobOrderDoc: { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }, // V6 Job Orders documents: PDF / JPG / JPEG / PNG
   document: { 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/x-cfb': 'doc', 'application/rtf': 'rtf', 'application/vnd.oasis.opendocument.text': 'odt' },
 };
 const isText = (b: Buffer) => !b.subarray(0, 4096).includes(0);

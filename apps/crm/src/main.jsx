@@ -19,6 +19,12 @@ import LeadDetail from './pages/LeadDetail';
 import Performance from './pages/Performance';
 import { FollowUpPopup } from './components/FollowUpPopup';
 
+/** /crm/login → the one common sign-in page (ERP website), which opens the V6.14 interface after sign-in. */
+function CommonLogin() {
+  window.location.replace('/erp/login');
+  return null;
+}
+
 const nav = [
   { to: '/', label: 'Dashboard', short: 'Home', icon: '◧', mobile: true },
   { to: '/attendance', label: 'Office attendance', short: 'Office', icon: '⏱', mobile: true },
@@ -36,7 +42,8 @@ createRoot(document.getElementById('root')).render(
       <AuthProvider api={api}>
         <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || undefined}>
           <Routes>
-            <Route path="/login" element={<LoginPage accent="Marketing CRM" title="Field marketing, visits and follow-ups in one place." subtitle="Office attendance, company visits with check-in/out, visiting cards, follow-up reminders and leads that go straight to the recruitment team." />} />
+            {/* One common sign-in for everyone (ERP website), which opens the V6.14 interface */}
+            <Route path="/login" element={<CommonLogin />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route element={<RequireAuth><AppShell nav={nav} appName="Marketing CRM" /><FollowUpPopup /></RequireAuth>}>
               <Route index element={<Dashboard />} />

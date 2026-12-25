@@ -6,6 +6,7 @@ import { prisma } from '@/lib/db';
 import { createSession, destroySession } from '@/lib/auth/session';
 import { C, type RoleId } from '@/lib/config';
 import { afterFailure, createRateLimiter, isLocked } from '@/lib/auth/login-guard';
+import { LOGIN_LIMITED_MESSAGE, loginAllowedNow } from '@/lib/login-scope';
 
 export interface LoginState { error?: string }
 
@@ -41,6 +42,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
   if (!user || !ok || !user.active || user.placeholder) return { error: WRONG };
   // Accounts made for the separate Marketing CRM / Recruitment ERP websites (mkt_* / rec_* roles) cannot use this app.
   if (!C.roles.some(r => r.id === user.role)) return { error: 'This account is for the Marketing CRM / Recruitment ERP websites.' };
+  if (!loginAllowedNow(user.role)) return { error: LOGIN_LIMITED_MESSAGE }; // Production, for now: Management only (account kept)
   await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } });
   await createSession({ userId: user.id, role: user.role as RoleId, name: user.name, email: user.email, passwordHash: user.passwordHash });
   redirect('/');
